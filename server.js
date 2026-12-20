@@ -10,8 +10,10 @@ const APP_DIR = __dirname;
 const config = JSON.parse(require("node:fs").readFileSync(path.join(APP_DIR, "server-config.json"), "utf8"));
 const port = Number(process.env.PORT || config.port || 8765);
 const host = process.env.HOST || (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
-const allowedOrigins = new Set((process.env.ALLOWED_ORIGINS || "")
-    .split(",").map((origin) => origin.trim()).filter(Boolean));
+const allowedOrigins = new Set([
+    "https://motty-mandel.github.io",
+    ...(process.env.ALLOWED_ORIGINS || "").split(",").map((origin) => origin.trim()).filter(Boolean)
+]);
 const intervalMinutes = Number(config.pollIntervalMinutes || 120);
 const keepNewest = Number(config.keepNewest || 1);
 const watchFolder = path.resolve(process.env.WATCH_FOLDER || path.join(APP_DIR, config.watchFolder || "./chat-exports"));

@@ -34,7 +34,7 @@ async function waitForServer(child, url, getOutput) {
     throw new Error(`Test server did not start: ${getOutput()}`);
 }
 
-test("Render API allows the configured UI origin and protects shared plans with bearer sessions", async (context) => {
+test("Render API allows the canonical UI origin and protects shared plans with bearer sessions", async (context) => {
     const dataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "gather-render-api-"));
     const port = await findAvailablePort();
     const origin = "https://motty-mandel.github.io";
@@ -46,7 +46,7 @@ test("Render API allows the configured UI origin and protects shared plans with 
             ...process.env,
             PORT: String(port),
             HOST: "",
-            ALLOWED_ORIGINS: origin,
+            ALLOWED_ORIGINS: "",
             GEMINI_API_KEY: "",
             GATHER_DATA_DIR: dataDirectory,
             WATCH_FOLDER: path.join(dataDirectory, "chat-exports")
