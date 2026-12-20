@@ -23,6 +23,9 @@ test("sends selected text and images to Gemini and validates structured event su
                                         title: "Dinner with family",
                                         date: "2027-06-04",
                                         source: "family chat",
+                                        host: "Alex",
+                                        time: "7:30 PM",
+                                        links: ["https://example.com/dinner"],
                                         confidence: "high",
                                         evidence: "Dinner on June 4"
                                     }]
@@ -60,6 +63,9 @@ test("sends selected text and images to Gemini and validates structured event su
         title: "Dinner with family",
         date: "2027-06-04",
         source: "family chat",
+        host: "Alex",
+        time: "7:30 PM",
+        links: ["https://example.com/dinner"],
         confidence: "high",
         evidence: "Dinner on June 4"
     }]);
@@ -80,6 +86,9 @@ test("rejects malformed or unsupported model event suggestions", async () => {
                                     title: "Dinner",
                                     date: "2027-02-30",
                                     source: "family chat",
+                                    host: "",
+                                    time: "",
+                                    links: [],
                                     confidence: "high",
                                     evidence: "Dinner"
                                 }]

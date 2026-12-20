@@ -24,6 +24,47 @@ function isValidDate(value) {
         date.getDate() === Number(match[3]);
 }
 
+function normalizeEventDetails(values) {
+    const host = values.host === undefined ? "" : values.host;
+    const time = values.time === undefined ? "" : values.time;
+    const links = values.links === undefined ? [] : values.links;
+    if (typeof host !== "string" || host.trim().length > 80 ||
+        typeof time !== "string" || time.trim().length > 40 ||
+        !Array.isArray(links) || links.length > 10) {
+        const error = new Error("The event host, time, or links are invalid.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const normalizedLinks = links.map((value) => {
+        if (typeof value !== "string" || !value.trim() || value.trim().length > 2048) {
+            const error = new Error("Each event link must be a valid HTTP or HTTPS URL.");
+            error.statusCode = 400;
+            throw error;
+        }
+        let url;
+        try {
+            url = new URL(value.trim());
+        } catch (error) {
+            const invalidUrl = new Error("Each event link must be a valid HTTP or HTTPS URL.");
+            invalidUrl.statusCode = 400;
+            throw invalidUrl;
+        }
+        if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
+            const error = new Error("Each event link must be a valid HTTP or HTTPS URL.");
+            error.statusCode = 400;
+            throw error;
+        }
+        return url.href;
+    });
+
+    return {
+        host: host.trim(),
+        time: time.trim(),
+        links: Array.from(new Set(normalizedLinks))
+    };
+}
+
 function createFolderSync(options) {
     const folderPath = path.resolve(options.folderPath);
     const statePath = path.resolve(options.statePath);
@@ -181,11 +222,17 @@ function createFolderSync(options) {
             !isValidDate(values.date)) {
             throw new Error("The updated plan is invalid.");
         }
+        const details = normalizeEventDetails({
+            host: values.host === undefined ? existing.host || "" : values.host,
+            time: values.time === undefined ? existing.time || "" : values.time,
+            links: values.links === undefined ? existing.links || [] : values.links
+        });
         const updatedEvent = {
             ...existing,
             title: values.title.trim(),
             date: values.date,
-            source: values.source.trim()
+            source: values.source.trim(),
+            ...details
         };
         const nextState = {
             ...state,
@@ -221,6 +268,7 @@ function createFolderSync(options) {
                 error.statusCode = 400;
                 throw error;
             }
+            const details = normalizeEventDetails(item);
             const event = {
                 id: `folder-manual-${hash(eventKey({
                     title: item.title.trim(),
@@ -229,7 +277,8 @@ function createFolderSync(options) {
                 })).slice(0, 32)}`,
                 title: item.title.trim(),
                 date: item.date,
-                source: item.source.trim()
+                source: item.source.trim(),
+                ...details
             };
             const key = eventKey(event);
             if (knownIds.has(event.id) || ignoredIds.has(event.id) || knownEvents.has(key)) continue;

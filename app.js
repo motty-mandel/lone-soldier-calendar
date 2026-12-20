@@ -166,7 +166,30 @@ function renderDay() {
         meta.className = "event-meta";
         meta.textContent = item.source ? `From ${item.source}` : "Added by you";
 
-        article.append(title, meta);
+        const details = document.createElement("div");
+        details.className = "event-details";
+        const host = document.createElement("span");
+        host.textContent = item.host ? `Hosted by ${item.host}` : "Host not specified";
+        const time = document.createElement("span");
+        time.textContent = item.time ? `Time: ${item.time}` : "Time not specified";
+        details.append(host, time);
+
+        article.append(title, meta, details);
+        const links = Array.isArray(item.links) ? item.links.map(safeHttpUrl).filter(Boolean) : [];
+        if (links.length) {
+            const linkList = document.createElement("div");
+            linkList.className = "event-links";
+            links.forEach((url) => {
+                const link = document.createElement("a");
+                link.className = "event-link";
+                link.href = url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = url;
+                linkList.append(link);
+            });
+            article.append(linkList);
+        }
         if (!item.id.startsWith("folder-") || isAdmin) {
             const actions = document.createElement("div");
             actions.className = "event-actions";
@@ -189,6 +212,17 @@ function renderDay() {
         }
         dayEvents.append(article);
     });
+}
+
+function safeHttpUrl(value) {
+    if (typeof value !== "string") return null;
+    try {
+        const url = new URL(value);
+        if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) return null;
+        return url.href;
+    } catch (error) {
+        return null;
+    }
 }
 
 function render() {
@@ -221,12 +255,12 @@ async function refreshFolderSync() {
             throw new Error("The calendar server returned invalid admin-session data.");
         }
         setAdminAccess(session.authenticated);
-        if (!isAdmin) {
-            folderSyncStatus.dataset.state = "checking";
-            folderSyncStatus.textContent = "Sign in to load the shared plans and manage chat imports.";
-            return;
-        }
+    } catch (error) {
+        setAdminAccess(false, false);
+        console.error("Could not check admin access.", error);
+    }
 
+    try {
         const eventsResponse = await window.GatherApi.fetch("/api/events", { cache: "no-store" });
         if (!eventsResponse.ok) throw new Error("Could not load shared plans from the calendar server.");
         const payload = await eventsResponse.json();
@@ -234,12 +268,21 @@ async function refreshFolderSync() {
             throw new Error("The calendar server returned invalid calendar data.");
         }
         folderSyncStatus.dataset.state = "ready";
-        folderSyncStatus.textContent = "Connected to the shared calendar. Upload chats on the separate import page.";
+        folderSyncStatus.textContent = isAdmin
+            ? "Connected to the shared calendar. Upload chats on the separate import page."
+            : "Imported plans are public. Sign in to manage imported plans and imports.";
 
-        const serverEvents = payload.events.filter((item) =>
-            item && typeof item.id === "string" && typeof item.title === "string" &&
-            typeof item.date === "string" && parseDateKey(item.date) && item.id.startsWith("folder-")
-        );
+        const serverEvents = payload.events
+            .filter((item) =>
+                item && typeof item.id === "string" && typeof item.title === "string" &&
+                typeof item.date === "string" && parseDateKey(item.date) && item.id.startsWith("folder-")
+            )
+            .map((item) => ({
+                ...item,
+                host: typeof item.host === "string" ? item.host : "",
+                time: typeof item.time === "string" ? item.time : "",
+                links: Array.isArray(item.links) ? item.links : []
+            }));
         const serverKeys = new Set(serverEvents.map(eventKey));
         const localEvents = events.filter((item) =>
             !item.id.startsWith("folder-") && !serverKeys.has(eventKey(item))
@@ -247,16 +290,13 @@ async function refreshFolderSync() {
         const mergedEvents = localEvents.concat(serverEvents);
         const changed = mergedEvents.length !== events.length || mergedEvents.some((item, index) =>
             !events[index] || item.id !== events[index].id || item.title !== events[index].title ||
-            item.date !== events[index].date || item.source !== events[index].source
+            item.date !== events[index].date || item.source !== events[index].source ||
+            item.host !== events[index].host || item.time !== events[index].time ||
+            JSON.stringify(item.links || []) !== JSON.stringify(events[index].links || [])
         );
-        if (changed && saveEvents(mergedEvents)) {
-            render();
-        }
+        if (changed && saveEvents(mergedEvents)) render();
     } catch (error) {
-        setAdminAccess(false, false);
-        if (folderSyncStatus.dataset.state !== "error") {
-            console.error("Could not connect to the shared calendar server.", error);
-        }
+        console.error("Could not load the public calendar.", error);
         folderSyncStatus.dataset.state = "error";
         folderSyncStatus.textContent = "Calendar server unavailable. Check its URL and connection.";
     } finally {
@@ -344,6 +384,9 @@ function openEventDialog(item = null) {
     document.querySelector("#event-title").value = item ? item.title : "";
     document.querySelector("#event-date").value = item ? item.date : dateKey(selectedDate);
     document.querySelector("#event-source").value = item ? (item.source || "") : "";
+    document.querySelector("#event-host").value = item ? (item.host || "") : "";
+    document.querySelector("#event-time").value = item ? (item.time || "") : "";
+    document.querySelector("#event-links").value = item && Array.isArray(item.links) ? item.links.join("\n") : "";
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
     document.querySelector("#event-title").focus();
@@ -359,10 +402,19 @@ eventForm.addEventListener("submit", async (event) => {
     const title = document.querySelector("#event-title").value.trim();
     const date = document.querySelector("#event-date").value;
     const source = document.querySelector("#event-source").value.trim();
+    const host = document.querySelector("#event-host").value.trim();
+    const time = document.querySelector("#event-time").value.trim();
+    const rawLinks = document.querySelector("#event-links").value.split(/\r?\n/).map((link) => link.trim()).filter(Boolean);
     if (!title || !parseDateKey(date)) {
         notice.textContent = "Enter a plan and a valid date.";
         return;
     }
+    const links = rawLinks.map(safeHttpUrl);
+    if (host.length > 80 || time.length > 40 || rawLinks.length > 10 || links.some((link) => !link)) {
+        notice.textContent = "Use a host under 80 characters, a time under 40 characters, and up to 10 valid HTTP or HTTPS links.";
+        return;
+    }
+    const details = { host, time, links: Array.from(new Set(links)) };
     let updatedEvents;
     if (editingId) {
         const existingEvent = events.find((item) => item.id === editingId);
@@ -370,13 +422,13 @@ eventForm.addEventListener("submit", async (event) => {
             notice.textContent = "That plan is no longer available. Refresh the calendar and try again.";
             return;
         }
-        let updatedEvent = { ...existingEvent, title, date, source };
+        let updatedEvent = { ...existingEvent, title, date, source, ...details };
         if (editingId.startsWith("folder-")) {
             try {
                 const response = await window.GatherApi.fetch(`/api/events/${encodeURIComponent(editingId)}`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ title, date, source })
+                    body: JSON.stringify({ title, date, source, ...details })
                 });
                 const payload = await response.json();
                 if (response.status === 401) setAdminAccess(false);
@@ -390,7 +442,7 @@ eventForm.addEventListener("submit", async (event) => {
         }
         updatedEvents = events.map((item) => item.id === editingId ? updatedEvent : item);
     } else {
-        updatedEvents = events.concat({ id: createId(), title, date, source });
+        updatedEvents = events.concat({ id: createId(), title, date, source, ...details });
     }
     selectedDate = parseDateKey(date);
     visibleMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);

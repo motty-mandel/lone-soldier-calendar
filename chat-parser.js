@@ -135,6 +135,10 @@
     function titleForMessage(message) {
         let title = message
             .replace(/[\u200e\u200f\ufeff]/g, "")
+            .replace(/https?:\/\/[^\s<>"']+/gi, "")
+            .replace(/\b(?:at\s+)?(?:0?[1-9]|1[0-2])(?::[0-5]\d)?\s*[ap]\.?m\.?\b/ig, "")
+            .replace(/\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b/ig, "")
+            .replace(/\b(?:hosted by|host\s*:)\s*[^,.;!?]+/ig, "")
             .replace(/\b(today|tomorrow|next\s+)?(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/ig, "")
             .replace(new RegExp("\\b(?:on|for)\\s+" + MONTH_PATTERN + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?", "ig"), "")
             .replace(new RegExp(MONTH_PATTERN + "\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?", "ig"), "")
@@ -144,6 +148,7 @@
             .replace(/\b(?:on|for)\s+\d{4}[./-]\d{1,2}[./-]\d{1,2}\b/ig, "")
             .replace(/\b\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?\b/g, "")
             .replace(/\b\d{4}[./-]\d{1,2}[./-]\d{1,2}\b/g, "")
+            .replace(/\s+[.,;!?]+/g, " ")
             .replace(/\b(today|tomorrow)\b/ig, "")
             .replace(/\s+/g, " ")
             .replace(/^[\s,.:;!?—–-]+|[\s,.:;!?—–-]+$/g, "")
@@ -151,6 +156,37 @@
         if (!title) title = message.trim();
         if (title.length > 110) title = `${title.slice(0, 107).trimEnd()}…`;
         return title;
+    }
+
+    function extractTime(text) {
+        const twelveHour = /\b(?:at\s+)?(0?[1-9]|1[0-2])(?::([0-5]\d))?\s*([ap])\.?m\.?\b/i.exec(text);
+        if (twelveHour) {
+            return `${Number(twelveHour[1])}:${twelveHour[2] || "00"} ${twelveHour[3].toUpperCase()}M`;
+        }
+        const twentyFourHour = /\b(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text);
+        if (!twentyFourHour) return "";
+        return `${String(Number(twentyFourHour[1])).padStart(2, "0")}:${twentyFourHour[2]}`;
+    }
+
+    function extractHost(text) {
+        const match = /\bhosted by\s+([^,.;!?]+)|\bhost\s*:\s*([^,.;!?]+)/i.exec(text);
+        const host = match && (match[1] || match[2]);
+        return host ? host.replace(/\s+at\s+(?=\d)/i, "").trim().slice(0, 80) : "";
+    }
+
+    function extractLinks(text) {
+        const candidates = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+        return Array.from(new Set(candidates.map((value) => value.replace(/[),.!?;:\]}]+$/g, ""))))
+            .filter((value) => {
+                try {
+                    const url = new URL(value);
+                    return (url.protocol === "http:" || url.protocol === "https:") &&
+                        !url.username && !url.password;
+                } catch (error) {
+                    return false;
+                }
+            })
+            .slice(0, 10);
     }
 
     function parseChatTimestamp(line, dateOrder) {
@@ -201,7 +237,14 @@
             if (!dates.length || (!EVENT_HINTS.test(message.text) && message.text.length < 24)) return;
             const title = titleForMessage(message.text);
             if (!title) return;
-            const event = { title, date: dates[0].date, source };
+            const event = {
+                title,
+                date: dates[0].date,
+                source,
+                host: extractHost(message.text),
+                time: extractTime(message.text),
+                links: extractLinks(message.text)
+            };
             event.id = createEventId(event);
             parsed.push(event);
         };

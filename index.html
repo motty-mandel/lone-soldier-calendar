@@ -22,7 +22,7 @@
                 <span>gather<span class="brand-period">.</span></span>
             </a>
             <div class="topbar-right">
-                <span class="privacy-pill"><span aria-hidden="true">●</span> Chat text stays on this device</span>
+                <span class="privacy-pill"><span aria-hidden="true">●</span> Imported plans are public</span>
                 <a class="button button-outline upload-trigger" href="./upload.html">Upload chats</a>
                 <button class="button button-outline admin-access" id="admin-access-button" type="button">Admin sign in</button>
             </div>
@@ -53,7 +53,7 @@
                 <div class="import-copy">
                     <strong>Start with your WhatsApp exports</strong>
                     <span>Select .txt exports or screenshots to analyze dates with AI.</span>
-                    <span id="folder-sync-status" class="folder-sync-status" data-state="checking" role="status" aria-live="polite">Connecting to the shared calendar…</span>
+                    <span id="folder-sync-status" class="folder-sync-status" data-state="checking" role="status" aria-live="polite">Loading public plans...</span>
                 </div>
                 <a class="button button-dark" href="./upload.html">Upload chat files <span aria-hidden="true">→</span></a>
             </section>
@@ -95,7 +95,7 @@
             </section>
             <section class="privacy-note">
                 <span class="lock-icon" aria-hidden="true">⌑</span>
-                <p><strong>Review AI-suggested plans before saving.</strong> Selected chat text and images are sent to Google Gemini for analysis; only approved plan details are stored in the shared calendar.</p>
+                <p><strong>Review AI-suggested plans before saving.</strong> Selected chat text and images are sent to Google Gemini for analysis. Approved imported event details are visible to anyone with the calendar link; manually added plans stay on this device.</p>
             </section>
             <p class="notice" id="notice" role="status" aria-live="polite"></p>
         </main>
@@ -117,6 +117,12 @@
             <input id="event-date" name="date" type="date" required>
             <label for="event-source">From which chat? <span>(optional)</span></label>
             <input id="event-source" name="source" type="text" maxlength="80" placeholder="e.g. Weekend plans">
+            <label for="event-host">Who is hosting? <span>(optional)</span></label>
+            <input id="event-host" name="host" type="text" maxlength="80" placeholder="e.g. Alex">
+            <label for="event-time">What time? <span>(optional)</span></label>
+            <input id="event-time" name="time" type="text" maxlength="40" placeholder="e.g. 7:30 PM">
+            <label for="event-links">Event links <span>(one URL per line, optional)</span></label>
+            <textarea id="event-links" name="links" rows="2" maxlength="20480" placeholder="https://example.com/event"></textarea>
             <div class="dialog-actions">
                 <button class="button button-outline" id="cancel-event" type="button">Cancel</button>
                 <button class="button button-dark" type="submit">Save plan <span aria-hidden="true">→</span></button>

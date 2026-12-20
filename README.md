@@ -14,7 +14,7 @@ Gather is a calendar that finds plans in WhatsApp text exports and images. The c
 
 ## Upload chats
 
-Open **Upload chats**, sign in, select `.txt` exports and/or JPG, PNG, GIF, or WebP images, then explicitly consent and choose **Analyze**. The server sends those selected contents to Google’s Gemini API for extraction. Gather does not store raw files; it shows suggested titles, dates, confidence, and evidence for review before saving selected plans. Gemini API usage may be billed to your Google account. Admin sign-in is also required to load or edit shared imported plans; the admin token is kept in browser local storage and expires when the server session ends.
+Open **Upload chats**, sign in, select `.txt` exports and/or JPG, PNG, GIF, or WebP images, then explicitly consent and choose **Analyze**. The server sends those selected contents to Google’s Gemini API for extraction. Gather does not store raw files; it shows suggested titles, dates, hosts, times, links, confidence, and evidence for review before saving selected plans. Gemini API usage may be billed to your Google account. Anyone with the calendar link can view imported plans; admin sign-in is required to import or edit them. Manually added plans remain on the device where they were created. The admin token is kept in browser local storage and expires when the server session ends.
 
 ## Local development
 

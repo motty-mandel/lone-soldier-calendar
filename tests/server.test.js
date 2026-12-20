@@ -34,7 +34,7 @@ async function waitForServer(child, url, getOutput) {
     throw new Error(`Test server did not start: ${getOutput()}`);
 }
 
-test("Render API allows the canonical UI origin and protects shared plans with bearer sessions", async (context) => {
+test("Render API exposes shared events publicly and protects event changes with admin sessions", async (context) => {
     const dataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "gather-render-api-"));
     const port = await findAvailablePort();
     const origin = "https://motty-mandel.github.io";
@@ -88,8 +88,16 @@ test("Render API allows the canonical UI origin and protects shared plans with b
     });
     assert.equal(blockedResponse.status, 403);
 
-    const privateEventsResponse = await fetch(`${baseUrl}/api/events`, { headers: { Origin: origin } });
-    assert.equal(privateEventsResponse.status, 401);
+    const publicEventsResponse = await fetch(`${baseUrl}/api/events`, { headers: { Origin: origin } });
+    assert.equal(publicEventsResponse.status, 200);
+    assert.deepEqual((await publicEventsResponse.json()).events, []);
+
+    const blockedImportResponse = await fetch(`${baseUrl}/api/admin/import`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ events: [] })
+    });
+    assert.equal(blockedImportResponse.status, 401);
 
     const loginResponse = await fetch(`${baseUrl}/api/admin/login`, {
         method: "POST",
@@ -144,7 +152,14 @@ test("Render API allows the canonical UI origin and protects shared plans with b
             "Content-Type": "application/json"
         },
         body: JSON.stringify({
-            events: [{ title: "Test dinner", date: "2026-12-24", source: "Family chat" }]
+            events: [{
+                title: "Test dinner",
+                date: "2026-12-24",
+                source: "Family chat",
+                host: "Alex",
+                time: "7:00 PM",
+                links: ["https://example.com/dinner"]
+            }]
         })
     });
     assert.equal(importResponse.status, 200);
@@ -153,5 +168,16 @@ test("Render API allows the canonical UI origin and protects shared plans with b
     const savedEventsResponse = await fetch(`${baseUrl}/api/events`, {
         headers: { Origin: origin, Authorization: `Bearer ${session.token}` }
     });
-    assert.equal((await savedEventsResponse.json()).events[0].title, "Test dinner");
+    const savedEvents = await savedEventsResponse.json();
+    assert.deepEqual(savedEvents.events[0], {
+        id: savedEvents.events[0].id,
+        title: "Test dinner",
+        date: "2026-12-24",
+        source: "Family chat",
+        host: "Alex",
+        time: "7:00 PM",
+        links: ["https://example.com/dinner"]
+    });
+    const publicSavedEventsResponse = await fetch(`${baseUrl}/api/events`, { headers: { Origin: origin } });
+    assert.deepEqual((await publicSavedEventsResponse.json()).events, savedEvents.events);
 });

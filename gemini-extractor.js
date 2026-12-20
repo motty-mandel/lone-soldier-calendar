@@ -17,6 +17,17 @@ function isValidDate(value) {
         date.getDate() === Number(match[3]);
 }
 
+function isValidEventLink(value) {
+    if (typeof value !== "string" || !value.trim() || value.trim().length > 2048) return false;
+    try {
+        const url = new URL(value.trim());
+        return (url.protocol === "http:" || url.protocol === "https:") &&
+            !url.username && !url.password;
+    } catch (error) {
+        return false;
+    }
+}
+
 function validateEvents(value, allowedSources) {
     if (!value || !Array.isArray(value.events) || value.events.length > 100) {
         throw createError("Gemini returned an invalid event list. Try analyzing fewer files.", 502);
@@ -27,6 +38,10 @@ function validateEvents(value, allowedSources) {
             event.title.trim().length > 120 || typeof event.date !== "string" ||
             !isValidDate(event.date) || typeof event.source !== "string" ||
             !allowedSources.has(event.source) || !ALLOWED_CONFIDENCE.has(event.confidence) ||
+            typeof event.host !== "string" || event.host.trim().length > 80 ||
+            typeof event.time !== "string" || event.time.trim().length > 40 ||
+            !Array.isArray(event.links) || event.links.length > 10 ||
+            event.links.some((link) => !isValidEventLink(link)) ||
             typeof event.evidence !== "string" || !event.evidence.trim() ||
             event.evidence.trim().length > 300) {
             throw createError("Gemini returned an incomplete or invalid event. Review the files and try again.", 502);
@@ -35,6 +50,9 @@ function validateEvents(value, allowedSources) {
             title: event.title.trim(),
             date: event.date,
             source: event.source,
+            host: event.host.trim(),
+            time: event.time.trim(),
+            links: Array.from(new Set(event.links.map((link) => link.trim()))),
             confidence: event.confidence,
             evidence: event.evidence.trim()
         };
@@ -68,7 +86,8 @@ function createGeminiEventExtractor(options = {}) {
             "Use only events and dates clearly supported by the selected material. Do not invent details.",
             "For relative dates in chats, resolve them from that message's timestamp. If the date or year cannot be resolved confidently, omit the event.",
             "For calendar screenshots, use the displayed month, year, and day labels to associate events with dates. Omit ambiguous entries.",
-            "Return one event per plan. Include a short verbatim evidence excerpt and confidence (high, medium, or low).",
+            "Return one event per plan. Include the explicitly stated host, event time as written, and all relevant HTTP or HTTPS links; use an empty string or empty array when absent. Never infer a host or time.",
+            "Include a short verbatim evidence excerpt and confidence (high, medium, or low).",
             "Use a source label exactly as provided below or in the image filename.",
             `Allowed source labels: ${Array.from(allowedSources).join(" | ")}`,
             chatText
@@ -110,13 +129,16 @@ function createGeminiEventExtractor(options = {}) {
                                                 title: { type: "string" },
                                                 date: { type: "string" },
                                                 source: { type: "string" },
+                                                host: { type: "string" },
+                                                time: { type: "string" },
+                                                links: { type: "array", items: { type: "string" } },
                                                 confidence: {
                                                     type: "string",
                                                     enum: ["high", "medium", "low"]
                                                 },
                                                 evidence: { type: "string" }
                                             },
-                                            required: ["title", "date", "source", "confidence", "evidence"]
+                                            required: ["title", "date", "source", "host", "time", "links", "confidence", "evidence"]
                                         }
                                     }
                                 },

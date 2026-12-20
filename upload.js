@@ -131,6 +131,17 @@ function createField(labelText, type, value, className) {
     return label;
 }
 
+function createTextarea(labelText, value, className) {
+    const label = document.createElement("label");
+    label.textContent = labelText;
+    const textarea = document.createElement("textarea");
+    textarea.value = value;
+    textarea.maxLength = 20480;
+    textarea.className = className;
+    label.append(textarea);
+    return label;
+}
+
 function renderPreview(events) {
     analysisResults.replaceChildren();
     events.forEach((event, index) => {
@@ -158,7 +169,10 @@ function renderPreview(events) {
         fields.className = "analysis-fields";
         fields.append(
             createField("Plan", "text", event.title, "analysis-title"),
-            createField("Date", "date", event.date, "analysis-date")
+            createField("Date", "date", event.date, "analysis-date"),
+            createField("Host", "text", event.host || "", "analysis-host"),
+            createField("Time", "text", event.time || "", "analysis-time"),
+            createTextarea("Event links (one per line)", Array.isArray(event.links) ? event.links.join("\n") : "", "analysis-links")
         );
         const evidence = document.createElement("p");
         evidence.className = "analysis-evidence";
@@ -269,7 +283,10 @@ savePlansButton.addEventListener("click", async () => {
         .map((row) => ({
             title: row.querySelector(".analysis-title").value.trim(),
             date: row.querySelector(".analysis-date").value,
-            source: row.querySelector(".analysis-source").textContent
+            source: row.querySelector(".analysis-source").textContent,
+            host: row.querySelector(".analysis-host").value.trim(),
+            time: row.querySelector(".analysis-time").value.trim(),
+            links: row.querySelector(".analysis-links").value.split(/\r?\n/).map((link) => link.trim()).filter(Boolean)
         }));
     if (!events.length) {
         showStatus("Select at least one suggested plan to add.", "error");

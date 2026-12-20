@@ -369,10 +369,6 @@ async function handleRequest(request, response) {
             sendJson(response, 405, { error: "Use GET to list events." });
             return;
         }
-        if (!hasAdminSession(request)) {
-            sendJson(response, 401, { error: "Admin sign-in is required to view shared plans." });
-            return;
-        }
         sendJson(response, 200, { events: sync.getSnapshot().events });
         return;
     }

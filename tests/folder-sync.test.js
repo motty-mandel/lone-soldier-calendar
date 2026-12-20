@@ -111,16 +111,25 @@ test("stores admin-submitted plans with stable IDs and deduplicates deleted plan
     const plannedEvent = {
         title: "Coffee with Alex",
         date: "2026-12-22",
-        source: "friends"
+        source: "friends",
+        host: "Alex",
+        time: "7:00 PM",
+        links: ["https://example.com/coffee"]
     };
 
     const [imported] = await folderSync.importEvents([plannedEvent]);
     assert.match(imported.id, /^folder-manual-/);
+    assert.equal(imported.host, "Alex");
+    assert.equal(imported.time, "7:00 PM");
+    assert.deepEqual(imported.links, ["https://example.com/coffee"]);
     assert.deepEqual(await folderSync.importEvents([plannedEvent]), []);
     assert.equal(folderSync.getSnapshot().events[0].title, plannedEvent.title);
 
     await folderSync.deleteEvent(imported.id);
     assert.deepEqual(await folderSync.importEvents([plannedEvent]), []);
+    await assert.rejects(folderSync.importEvents([{ ...plannedEvent, links: ["javascript:alert(1)"] }]), {
+        statusCode: 400
+    });
     await assert.rejects(folderSync.importEvents([{ ...plannedEvent, date: "not-a-date" }]), {
         message: "The chat import contains an invalid plan."
     });
