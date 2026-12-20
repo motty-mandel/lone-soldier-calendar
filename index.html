@@ -9,6 +9,8 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
+    <script src="api-config.js" defer></script>
+    <script src="api-client.js" defer></script>
     <script src="chat-parser.js" defer></script>
     <script src="app.js" defer></script>
 </head>
@@ -20,11 +22,9 @@
                 <span>gather<span class="brand-period">.</span></span>
             </a>
             <div class="topbar-right">
-                <span class="privacy-pill"><span aria-hidden="true">●</span> Private on this device</span>
+                <span class="privacy-pill"><span aria-hidden="true">●</span> Chat text stays on this device</span>
+                <a class="button button-outline upload-trigger" href="./upload.html">Upload chats</a>
                 <button class="button button-outline admin-access" id="admin-access-button" type="button">Admin sign in</button>
-                <button class="button button-outline import-trigger" id="import-trigger" type="button" hidden>
-                    <span aria-hidden="true">＋</span> Import chats
-                </button>
             </div>
         </header>
 
@@ -52,12 +52,10 @@
                 <div class="import-icon" aria-hidden="true">↗</div>
                 <div class="import-copy">
                     <strong>Start with your WhatsApp exports</strong>
-                    <span id="admin-import-hint">Chat imports are restricted to admins. Sign in above to enable manual and scheduled importing.</span>
-                    <span id="import-instructions" hidden>Import exports here, or save them to the watched folder for scheduled import and cleanup.</span>
-                    <span id="folder-sync-status" class="folder-sync-status" data-state="checking" role="status" aria-live="polite">Checking folder sync…</span>
+                    <span>Select .txt exports to find dates and plans. Files are read in this browser.</span>
+                    <span id="folder-sync-status" class="folder-sync-status" data-state="checking" role="status" aria-live="polite">Connecting to the shared calendar…</span>
                 </div>
-                <button class="button button-dark" id="import-banner-button" type="button" hidden>Choose chat files <span aria-hidden="true">→</span></button>
-                <input id="chat-files" type="file" accept=".txt,text/plain" multiple hidden>
+                <a class="button button-dark" href="./upload.html">Upload chat files <span aria-hidden="true">→</span></a>
             </section>
 
             <div class="workspace-heading">
@@ -97,11 +95,11 @@
             </section>
             <section class="privacy-note">
                 <span class="lock-icon" aria-hidden="true">⌑</span>
-                <p><strong>Your chats stay yours.</strong> Gather processes exports locally and does not upload raw chat text to its server. A synced watched folder may still share source files through your cloud provider.</p>
+                <p><strong>Your chat text stays private.</strong> Files are parsed in your browser. Only extracted plan details are sent to the calendar server and stored there.</p>
             </section>
             <p class="notice" id="notice" role="status" aria-live="polite"></p>
         </main>
-        <footer class="footer"><span>Made for plans that deserve more than a scroll.</span><span>Works offline <i aria-hidden="true">·</i> Data stays on this device</span></footer>
+        <footer class="footer"><span>Made for plans that deserve more than a scroll.</span><span>Chat text stays on this device <i aria-hidden="true">·</i> Plans sync with the server</span></footer>
     </div>
 
     <dialog class="event-dialog" id="event-dialog">

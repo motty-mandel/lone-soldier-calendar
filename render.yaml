@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: motty-mandel-gather-calendar-api
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: gather-calendar-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: GATHER_DATA_DIR
+        value: /var/data/.gather-calendar
+      - key: WATCH_FOLDER
+        value: /var/data/chat-exports
+      - key: ALLOWED_ORIGINS
+        value: https://motty-mandel.github.io

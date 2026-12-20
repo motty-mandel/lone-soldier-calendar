@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#2864b8">
+    <meta name="description" content="Import dates from WhatsApp text exports into your Gather calendar.">
+    <title>Upload chats — Gather</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-shell upload-page">
+        <header class="topbar">
+            <a class="brand" href="./" aria-label="Gather calendar">
+                <span class="brand-mark" aria-hidden="true">g</span>
+                <span>gather<span class="brand-period">.</span></span>
+            </a>
+            <a class="button button-outline" href="./">Back to calendar</a>
+        </header>
+
+        <main class="upload-main">
+            <p class="eyebrow">ADD PLANS FROM YOUR CHATS</p>
+            <h1>Upload chat exports.</h1>
+            <p class="welcome-copy">Choose WhatsApp .txt exports and Gather will find dates and plans to add to your calendar.</p>
+
+            <section class="upload-card" aria-labelledby="upload-card-title">
+                <div class="upload-card-heading">
+                    <div class="import-icon" aria-hidden="true">↗</div>
+                    <div>
+                        <h2 id="upload-card-title">Chat import</h2>
+                        <p id="upload-auth-state">Checking your admin access…</p>
+                    </div>
+                    <button class="button button-outline" id="sign-out-button" type="button" hidden>Sign out</button>
+                </div>
+
+                <form class="upload-auth-form" id="admin-form" hidden>
+                    <label for="admin-password">Admin password</label>
+                    <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+                    <button class="button button-dark" type="submit">Sign in <span aria-hidden="true">→</span></button>
+                </form>
+
+                <form class="upload-form" id="upload-form" hidden>
+                    <label for="chat-files">WhatsApp text exports (.txt)</label>
+                    <input id="chat-files" name="chats" type="file" accept=".txt,text/plain" multiple required>
+                    <button class="button button-dark" id="upload-button" type="submit">Find plans in chats <span aria-hidden="true">→</span></button>
+                </form>
+                <p class="upload-status" id="upload-status" role="status" aria-live="polite"></p>
+            </section>
+
+            <aside class="privacy-note">
+                <span class="lock-icon" aria-hidden="true">⌑</span>
+                <p><strong>Your raw chats stay on this device.</strong> The files are read and parsed in your browser. Only extracted plan titles, dates, and chat names are sent to Render and saved to the shared calendar.</p>
+            </aside>
+        </main>
+        <footer class="footer"><span>Gather · chat to calendar</span><span>Chat text stays on this device</span></footer>
+    </div>
+    <script src="api-config.js" defer></script>
+    <script src="api-client.js" defer></script>
+    <script src="chat-parser.js" defer></script>
+    <script src="upload.js" defer></script>
+</body>
+</html>

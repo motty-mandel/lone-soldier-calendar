@@ -1,0 +1,125 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const { test } = require("node:test");
+
+const appDirectory = path.resolve(__dirname, "..");
+
+async function findAvailablePort() {
+    const server = net.createServer();
+    await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    const { port } = server.address();
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    return port;
+}
+
+async function waitForServer(child, url, getOutput) {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+        if (child.exitCode !== null) {
+            throw new Error(`Test server exited early: ${getOutput()}`);
+        }
+        try {
+            const response = await fetch(url);
+            if (response.ok) return;
+        } catch (error) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+    }
+    throw new Error(`Test server did not start: ${getOutput()}`);
+}
+
+test("Render API allows the configured UI origin and protects shared plans with bearer sessions", async (context) => {
+    const dataDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "gather-render-api-"));
+    const port = await findAvailablePort();
+    const origin = "https://motty-mandel.github.io";
+    const baseUrl = `http://127.0.0.1:${port}`;
+    let output = "";
+    const child = spawn(process.execPath, ["server.js"], {
+        cwd: appDirectory,
+        env: {
+            ...process.env,
+            PORT: String(port),
+            HOST: "127.0.0.1",
+            ALLOWED_ORIGINS: origin,
+            GATHER_DATA_DIR: dataDirectory,
+            WATCH_FOLDER: path.join(dataDirectory, "chat-exports")
+        },
+        stdio: ["ignore", "pipe", "pipe"]
+    });
+    child.stdout.on("data", (chunk) => { output += chunk.toString(); });
+    child.stderr.on("data", (chunk) => { output += chunk.toString(); });
+
+    context.after(async () => {
+        if (child.exitCode === null) {
+            child.kill();
+            await new Promise((resolve) => child.once("exit", resolve));
+        }
+        await fs.rm(dataDirectory, { recursive: true, force: true });
+    });
+
+    await waitForServer(child, `${baseUrl}/api/health`, () => output);
+    const passwordMatch = output.match(/not be shown again:\r?\n([A-Za-z0-9_-]+)/);
+    assert.ok(passwordMatch, "server should print its initial admin password");
+
+    const healthResponse = await fetch(`${baseUrl}/api/health`, { headers: { Origin: origin } });
+    assert.equal(healthResponse.headers.get("access-control-allow-origin"), origin);
+
+    const preflightResponse = await fetch(`${baseUrl}/api/admin/login`, {
+        method: "OPTIONS",
+        headers: {
+            Origin: origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type"
+        }
+    });
+    assert.equal(preflightResponse.status, 204);
+    assert.match(preflightResponse.headers.get("access-control-allow-headers"), /Authorization/i);
+
+    const blockedResponse = await fetch(`${baseUrl}/api/health`, {
+        headers: { Origin: "https://untrusted.example" }
+    });
+    assert.equal(blockedResponse.status, 403);
+
+    const privateEventsResponse = await fetch(`${baseUrl}/api/events`, { headers: { Origin: origin } });
+    assert.equal(privateEventsResponse.status, 401);
+
+    const loginResponse = await fetch(`${baseUrl}/api/admin/login`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ password: passwordMatch[1] })
+    });
+    assert.equal(loginResponse.status, 200);
+    const session = await loginResponse.json();
+    assert.equal(typeof session.token, "string");
+
+    const eventsResponse = await fetch(`${baseUrl}/api/events`, {
+        headers: { Origin: origin, Authorization: `Bearer ${session.token}` }
+    });
+    assert.equal(eventsResponse.status, 200);
+    assert.deepEqual((await eventsResponse.json()).events, []);
+
+    const importResponse = await fetch(`${baseUrl}/api/admin/import`, {
+        method: "POST",
+        headers: {
+            Origin: origin,
+            Authorization: `Bearer ${session.token}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            events: [{ title: "Test dinner", date: "2026-12-24", source: "Family chat" }]
+        })
+    });
+    assert.equal(importResponse.status, 200);
+    assert.equal((await importResponse.json()).importedCount, 1);
+
+    const savedEventsResponse = await fetch(`${baseUrl}/api/events`, {
+        headers: { Origin: origin, Authorization: `Bearer ${session.token}` }
+    });
+    assert.equal((await savedEventsResponse.json()).events[0].title, "Test dinner");
+});

@@ -14,11 +14,6 @@ const adminDialog = document.querySelector("#admin-dialog");
 const adminForm = document.querySelector("#admin-form");
 const adminPassword = document.querySelector("#admin-password");
 const adminNotice = document.querySelector("#admin-notice");
-const importTopButton = document.querySelector("#import-trigger");
-const importBannerButton = document.querySelector("#import-banner-button");
-const adminImportHint = document.querySelector("#admin-import-hint");
-const importInstructions = document.querySelector("#import-instructions");
-const fileInput = document.querySelector("#chat-files");
 const dialog = document.querySelector("#event-dialog");
 const eventForm = document.querySelector("#event-form");
 
@@ -206,15 +201,12 @@ function eventKey(item) {
     return `${item.date}|${item.title.toLowerCase()}|${item.source || ""}`;
 }
 
-function setAdminAccess(authenticated) {
+function setAdminAccess(authenticated, clearStoredToken = !authenticated) {
     const changed = isAdmin !== authenticated;
     isAdmin = authenticated;
+    if (clearStoredToken) window.GatherApi.clearToken();
     adminButton.textContent = isAdmin ? "Admin · sign out" : "Admin sign in";
     adminButton.setAttribute("aria-label", isAdmin ? "Sign out of admin access" : "Sign in as an admin");
-    importTopButton.hidden = !isAdmin;
-    importBannerButton.hidden = !isAdmin;
-    adminImportHint.hidden = isAdmin;
-    importInstructions.hidden = !isAdmin;
     if (changed) render();
 }
 
@@ -222,33 +214,27 @@ async function refreshFolderSync() {
     if (checkingFolderSync) return;
     checkingFolderSync = true;
     try {
-        const [statusResponse, eventsResponse, sessionResponse] = await Promise.all([
-            fetch("/api/status", { cache: "no-store" }),
-            fetch("/api/events", { cache: "no-store" }),
-            fetch("/api/admin/session", { cache: "no-store" })
-        ]);
-        if (!statusResponse.ok || !eventsResponse.ok || !sessionResponse.ok) {
-            throw new Error("The folder-sync server returned an error.");
-        }
-        const [status, payload, session] = await Promise.all([
-            statusResponse.json(),
-            eventsResponse.json(),
-            sessionResponse.json()
-        ]);
-        if (!Array.isArray(payload.events) || typeof session.authenticated !== "boolean") {
-            throw new Error("The folder-sync server returned invalid calendar data.");
+        const sessionResponse = await window.GatherApi.fetch("/api/admin/session", { cache: "no-store" });
+        if (!sessionResponse.ok) throw new Error("The calendar server returned an error.");
+        const session = await sessionResponse.json();
+        if (typeof session.authenticated !== "boolean") {
+            throw new Error("The calendar server returned invalid admin-session data.");
         }
         setAdminAccess(session.authenticated);
         if (!isAdmin) {
             folderSyncStatus.dataset.state = "checking";
-            folderSyncStatus.textContent = "Scheduled folder imports are paused until an admin signs in.";
-        } else if (status.lastError) {
-            folderSyncStatus.dataset.state = "error";
-            folderSyncStatus.textContent = `Folder sync issue: ${status.lastError}`;
-        } else {
-            folderSyncStatus.dataset.state = "ready";
-            folderSyncStatus.textContent = `Auto-importing from ${status.folderName} every 2 hours · deletes older .txt files`;
+            folderSyncStatus.textContent = "Sign in to load the shared plans and manage chat imports.";
+            return;
         }
+
+        const eventsResponse = await window.GatherApi.fetch("/api/events", { cache: "no-store" });
+        if (!eventsResponse.ok) throw new Error("Could not load shared plans from the calendar server.");
+        const payload = await eventsResponse.json();
+        if (!Array.isArray(payload.events)) {
+            throw new Error("The calendar server returned invalid calendar data.");
+        }
+        folderSyncStatus.dataset.state = "ready";
+        folderSyncStatus.textContent = "Connected to the shared calendar. Upload chats on the separate import page.";
 
         const serverEvents = payload.events.filter((item) =>
             item && typeof item.id === "string" && typeof item.title === "string" &&
@@ -267,32 +253,14 @@ async function refreshFolderSync() {
             render();
         }
     } catch (error) {
-        setAdminAccess(false);
+        setAdminAccess(false, false);
         if (folderSyncStatus.dataset.state !== "error") {
-            console.error("Could not connect to the scheduled folder importer.", error);
+            console.error("Could not connect to the shared calendar server.", error);
         }
         folderSyncStatus.dataset.state = "error";
-        folderSyncStatus.textContent = "Folder sync is unavailable. Start the local server with npm start.";
+        folderSyncStatus.textContent = "Calendar server unavailable. Check its URL and connection.";
     } finally {
         checkingFolderSync = false;
-    }
-}
-
-async function verifyAdminAccess() {
-    try {
-        const response = await fetch("/api/admin/session", { cache: "no-store" });
-        if (!response.ok) throw new Error("Could not verify admin access.");
-        const session = await response.json();
-        if (typeof session.authenticated !== "boolean") {
-            throw new Error("The server returned invalid admin-session data.");
-        }
-        setAdminAccess(session.authenticated);
-        return isAdmin;
-    } catch (error) {
-        console.error("Could not verify admin access.", error);
-        setAdminAccess(false);
-        notice.textContent = "Could not verify admin access. Check that the local server is running.";
-        return false;
     }
 }
 
@@ -311,14 +279,14 @@ function closeAdminDialog() {
 
 async function signOutAdmin() {
     try {
-        const response = await fetch("/api/admin/logout", { method: "POST" });
+        const response = await window.GatherApi.fetch("/api/admin/logout", { method: "POST" });
         if (!response.ok) throw new Error("The server could not end admin access.");
+        window.GatherApi.clearToken();
         setAdminAccess(false);
-        notice.textContent = "Admin signed out. Scheduled imports are paused until an admin signs in again.";
-        await refreshFolderSync();
+        notice.textContent = "Admin signed out.";
     } catch (error) {
         console.error("Could not sign out of admin access.", error);
-        notice.textContent = "Could not sign out. Check that the local server is running.";
+        notice.textContent = "Could not sign out. Check the calendar server connection.";
     }
 }
 
@@ -330,21 +298,23 @@ adminForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     adminNotice.textContent = "";
     try {
-        const response = await fetch("/api/admin/login", {
+        const response = await window.GatherApi.fetch("/api/admin/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ password: adminPassword.value })
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Could not sign in as an admin.");
+        if (typeof payload.token !== "string") throw new Error("The server did not return an admin session token.");
+        window.GatherApi.setToken(payload.token);
         adminPassword.value = "";
         setAdminAccess(true);
         closeAdminDialog();
-        notice.textContent = "Admin signed in. Chat imports and scheduled folder sync are enabled for up to 8 hours.";
+        notice.textContent = "Admin signed in. You can now edit imported plans.";
         await refreshFolderSync();
     } catch (error) {
         console.error("Could not sign in as an admin.", error);
-        adminNotice.textContent = error.message || "Could not sign in. Check that the local server is running.";
+        adminNotice.textContent = error.message || "Could not sign in. Check the calendar server connection.";
     }
 });
 document.querySelector("#cancel-admin").addEventListener("click", closeAdminDialog);
@@ -353,12 +323,12 @@ document.querySelector("#close-admin-dialog").addEventListener("click", closeAdm
 async function deleteEvent(id) {
     if (id.startsWith("folder-")) {
         try {
-            const response = await fetch(`/api/events/${encodeURIComponent(id)}`, { method: "DELETE" });
+            const response = await window.GatherApi.fetch(`/api/events/${encodeURIComponent(id)}`, { method: "DELETE" });
             if (response.status === 401) setAdminAccess(false);
             if (!response.ok) throw new Error("The server could not delete this imported plan.");
         } catch (error) {
             console.error("Could not delete the synchronized plan.", error);
-            notice.textContent = "Could not delete the imported plan from the local server. Check that it is running, then try again.";
+            notice.textContent = "Could not delete the imported plan from the server. Check the connection and try again.";
             return;
         }
     }
@@ -403,7 +373,7 @@ eventForm.addEventListener("submit", async (event) => {
         let updatedEvent = { ...existingEvent, title, date, source };
         if (editingId.startsWith("folder-")) {
             try {
-                const response = await fetch(`/api/events/${encodeURIComponent(editingId)}`, {
+                const response = await window.GatherApi.fetch(`/api/events/${encodeURIComponent(editingId)}`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ title, date, source })
@@ -414,7 +384,7 @@ eventForm.addEventListener("submit", async (event) => {
                 updatedEvent = payload;
             } catch (error) {
                 console.error("Could not update the synchronized plan.", error);
-                notice.textContent = "Could not update the imported plan on the local server. Check that it is running, then try again.";
+                notice.textContent = "Could not update the imported plan on the server. Check the connection and try again.";
                 return;
             }
         }
@@ -441,8 +411,6 @@ document.querySelector("#today-button").addEventListener("click", () => {
     visibleMonth = new Date(today.getFullYear(), today.getMonth(), 1);
     render();
 });
-importTopButton.addEventListener("click", () => fileInput.click());
-importBannerButton.addEventListener("click", () => fileInput.click());
 function moveMonth(offset) {
     const day = selectedDate.getDate();
     visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + offset, 1);
@@ -451,78 +419,6 @@ function moveMonth(offset) {
     render();
 }
 
-async function importFiles(files) {
-    if (!files.length) return;
-    if (!await verifyAdminAccess()) {
-        notice.textContent = "Sign in as an admin before importing chat exports.";
-        fileInput.value = "";
-        return;
-    }
-    notice.textContent = `Reading ${files.length} ${files.length === 1 ? "chat" : "chats"} on this device…`;
-    const imported = [];
-    try {
-        for (const file of files) {
-            if (!file.name.toLowerCase().endsWith(".txt") && file.type !== "text/plain") {
-                throw new Error(`${file.name} is not a plain text chat export.`);
-            }
-            const text = await file.text();
-            imported.push(...window.GatherChatParser.parseChatText(text, file.name.replace(/\.txt$/i, "")));
-        }
-    } catch (error) {
-        console.error("Could not import WhatsApp chat exports.", error);
-        notice.textContent = error.message || "Could not read one of those chat exports.";
-        fileInput.value = "";
-        return;
-    }
-
-    const existing = new Set(events.map(eventKey));
-    const fresh = imported.filter((item) => {
-        const key = eventKey(item);
-        if (existing.has(key)) return false;
-        existing.add(key);
-        return true;
-    });
-    if (!fresh.length) {
-        notice.textContent = imported.length ? "Those plans are already in your calendar." : "No event dates found. Try an export with messages like “Dinner on 18 August” or “Let’s meet tomorrow”.";
-        fileInput.value = "";
-        return;
-    }
-    try {
-        const response = await fetch("/api/admin/import", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ events: fresh })
-        });
-        const payload = await response.json();
-        if (!response.ok) {
-            if (response.status === 401) setAdminAccess(false);
-            throw new Error(payload.error || "Could not import chat plans.");
-        }
-        if (!Array.isArray(payload.events) || typeof payload.importedCount !== "number") {
-            throw new Error("The server returned invalid import results.");
-        }
-        if (payload.events.length) {
-            if (!saveEvents(events.concat(payload.events))) {
-                fileInput.value = "";
-                return;
-            }
-            const firstDate = parseDateKey(payload.events[0].date);
-            selectedDate = firstDate;
-            visibleMonth = new Date(firstDate.getFullYear(), firstDate.getMonth(), 1);
-            render();
-        }
-        notice.textContent = payload.importedCount
-            ? `Found ${payload.importedCount} ${payload.importedCount === 1 ? "plan" : "plans"}${imported.length > payload.importedCount ? ` (${imported.length - payload.importedCount} duplicate${imported.length - payload.importedCount === 1 ? "" : "s"} skipped)` : ""}.`
-            : "Those plans are already in your calendar.";
-        await refreshFolderSync();
-    } catch (error) {
-        console.error("Could not save imported chat plans.", error);
-        notice.textContent = error.message || "Could not save imported chat plans.";
-    }
-    fileInput.value = "";
-}
-
-fileInput.addEventListener("change", () => void importFiles(Array.from(fileInput.files || [])));
 render();
 void refreshFolderSync();
 window.setInterval(() => void refreshFolderSync(), 60 * 1000);

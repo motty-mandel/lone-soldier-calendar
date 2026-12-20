@@ -1,5 +1,17 @@
-const CACHE_NAME = "gather-calendar-v10";
-const APP_FILES = ["./", "./index.html", "./style.css", "./chat-parser.js", "./app.js", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "gather-calendar-v11";
+const APP_FILES = [
+    "./",
+    "./index.html",
+    "./upload.html",
+    "./style.css",
+    "./chat-parser.js",
+    "./app.js",
+    "./api-config.js",
+    "./api-client.js",
+    "./upload.js",
+    "./manifest.json",
+    "./icon.svg"
+];
 
 self.addEventListener("install", (event) => {
     event.waitUntil(

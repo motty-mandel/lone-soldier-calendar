@@ -8,10 +8,13 @@ const { createAdminAuth, SESSION_TTL_MS } = require("./admin-auth");
 const APP_DIR = __dirname;
 const config = JSON.parse(require("node:fs").readFileSync(path.join(APP_DIR, "server-config.json"), "utf8"));
 const port = Number(process.env.PORT || config.port || 8765);
+const host = process.env.HOST || "127.0.0.1";
+const allowedOrigins = new Set((process.env.ALLOWED_ORIGINS || "")
+    .split(",").map((origin) => origin.trim()).filter(Boolean));
 const intervalMinutes = Number(config.pollIntervalMinutes || 120);
 const keepNewest = Number(config.keepNewest || 1);
-const watchFolder = path.resolve(APP_DIR, config.watchFolder || "./chat-exports");
-const dataFolder = path.join(os.homedir(), ".gather-calendar");
+const watchFolder = path.resolve(process.env.WATCH_FOLDER || path.join(APP_DIR, config.watchFolder || "./chat-exports"));
+const dataFolder = path.resolve(process.env.GATHER_DATA_DIR || path.join(os.homedir(), ".gather-calendar"));
 const adminAuth = createAdminAuth({
     credentialsPath: path.join(dataFolder, "admin-auth.json"),
     sessionTtlMs: SESSION_TTL_MS
@@ -24,9 +27,13 @@ const sync = createFolderSync({
 });
 const publicFiles = new Set([
     "index.html",
+    "upload.html",
     "style.css",
     "chat-parser.js",
     "app.js",
+    "api-config.js",
+    "api-client.js",
+    "upload.js",
     "manifest.json",
     "icon.svg",
     "sw.js"
@@ -41,8 +48,6 @@ const mimeTypes = {
     ".png": "image/png",
     ".wasm": "application/wasm"
 };
-const ADMIN_COOKIE = "gather_admin";
-
 function sendJson(response, statusCode, value, headers = {}) {
     response.writeHead(statusCode, {
         "Cache-Control": "no-store",
@@ -54,10 +59,8 @@ function sendJson(response, statusCode, value, headers = {}) {
 }
 
 function getAdminToken(request) {
-    const cookieHeader = request.headers.cookie || "";
-    const entry = cookieHeader.split(";").map((part) => part.trim())
-        .find((part) => part.startsWith(`${ADMIN_COOKIE}=`));
-    return entry ? entry.slice(ADMIN_COOKIE.length + 1) : null;
+    const match = /^Bearer ([a-f0-9]+)$/i.exec(request.headers.authorization || "");
+    return match ? match[1] : null;
 }
 
 function hasAdminSession(request) {
@@ -67,23 +70,41 @@ function hasAdminSession(request) {
 function isSameOrigin(request) {
     const origin = request.headers.origin;
     if (!origin) return true;
+    if (allowedOrigins.has(origin)) return true;
     try {
-        return new URL(origin).host === request.headers.host &&
-            new URL(origin).protocol === "http:";
+        const forwardedProtocol = String(request.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
+        return new URL(origin).origin === `${forwardedProtocol}://${request.headers.host}`;
     } catch (error) {
         return false;
     }
 }
 
+function applyCors(request, response) {
+    const origin = request.headers.origin;
+    if (origin && !isSameOrigin(request)) {
+        sendJson(response, 403, { error: "This site is not allowed to use the calendar API." });
+        return false;
+    }
+
+    if (origin) {
+        response.setHeader("Access-Control-Allow-Origin", origin);
+        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        response.setHeader("Access-Control-Max-Age", "600");
+        response.setHeader("Vary", "Origin");
+    }
+
+    if (request.method === "OPTIONS") {
+        response.writeHead(204);
+        response.end();
+        return false;
+    }
+    return true;
+}
+
 function stopSyncIfNoAdminSessions() {
     if (!adminAuth.hasActiveSessions()) sync.stop();
 }
-
-function setSessionCookie(token) {
-    return `${ADMIN_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`;
-}
-
-const expiredSessionCookie = `${ADMIN_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
 
 async function readJsonBody(request, maximumSize = 4096) {
     const chunks = [];
@@ -101,11 +122,22 @@ async function readJsonBody(request, maximumSize = 4096) {
 }
 
 async function handleRequest(request, response) {
+    if (!applyCors(request, response)) return;
+
     let pathname;
     try {
         pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     } catch (error) {
         sendJson(response, 400, { error: "Invalid request path." });
+        return;
+    }
+
+    if (pathname === "/api/health") {
+        if (request.method !== "GET") {
+            sendJson(response, 405, { error: "Only GET requests are supported." });
+            return;
+        }
+        sendJson(response, 200, { ok: true });
         return;
     }
 
@@ -168,8 +200,10 @@ async function handleRequest(request, response) {
                 return;
             }
             await sync.start();
-            sendJson(response, 200, { authenticated: true, expiresAt: session.expiresAt }, {
-                "Set-Cookie": setSessionCookie(session.token)
+            sendJson(response, 200, {
+                authenticated: true,
+                expiresAt: session.expiresAt,
+                token: session.token
             });
         } catch (error) {
             if (session) {
@@ -193,7 +227,7 @@ async function handleRequest(request, response) {
         }
         adminAuth.logout(getAdminToken(request));
         stopSyncIfNoAdminSessions();
-        sendJson(response, 200, { authenticated: false }, { "Set-Cookie": expiredSessionCookie });
+        sendJson(response, 200, { authenticated: false });
         return;
     }
     if (pathname.startsWith("/api/admin/")) {
@@ -212,6 +246,10 @@ async function handleRequest(request, response) {
     if (pathname === "/api/events") {
         if (request.method !== "GET") {
             sendJson(response, 405, { error: "Use GET to list events." });
+            return;
+        }
+        if (!hasAdminSession(request)) {
+            sendJson(response, 401, { error: "Admin sign-in is required to view shared plans." });
             return;
         }
         sendJson(response, 200, { events: sync.getSnapshot().events });
@@ -310,8 +348,8 @@ async function startServer() {
     const server = http.createServer((request, response) => {
         void handleRequest(request, response);
     });
-    server.listen(port, "127.0.0.1", () => {
-        console.log(`Gather is available at http://127.0.0.1:${port}`);
+    server.listen(port, host, () => {
+        console.log(`Gather is listening on ${host}:${port}`);
         console.log(`Chat importing is paused until an admin signs in; scheduled scans run every ${intervalMinutes} minutes while an admin session is active.`);
         console.log(`Watching ${watchFolder}; keeping ${keepNewest} newest .txt file(s) after each successful scan.`);
     });
@@ -327,6 +365,6 @@ async function startServer() {
 }
 
 startServer().catch((error) => {
-    console.error("Could not start Gather's local server.", error);
+    console.error("Could not start Gather server.", error);
     process.exitCode = 1;
 });
