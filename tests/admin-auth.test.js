@@ -45,3 +45,21 @@ test("requires reauthentication when an admin session expires", async (context) 
     assert.equal(auth.validateSession(session.token), false);
     assert.equal(auth.hasActiveSessions(), false);
 });
+
+test("uses a configured password across restarts without storing it in credentials", async (context) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "gather-admin-fixed-password-"));
+    context.after(() => fs.rm(root, { recursive: true, force: true }));
+    const credentialsPath = path.join(root, "admin-auth.json");
+    const password = "fixed-test-password";
+
+    const firstAuth = createAdminAuth({ credentialsPath, password });
+    assert.equal(await firstAuth.initialize(), null);
+    assert.ok(await firstAuth.login(password));
+    assert.equal(await firstAuth.login("not-the-password"), null);
+
+    const credentials = await fs.readFile(credentialsPath, "utf8");
+    assert.equal(credentials.includes(password), false);
+    const restartedAuth = createAdminAuth({ credentialsPath, password });
+    await restartedAuth.initialize();
+    assert.ok(await restartedAuth.login(password));
+});

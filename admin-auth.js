@@ -17,6 +17,7 @@ function decodeBase64Url(value, expectedLength) {
 function createAdminAuth(options) {
     const credentialsPath = path.resolve(options.credentialsPath);
     const sessionTtlMs = options.sessionTtlMs || SESSION_TTL_MS;
+    const fixedPassword = options.password;
     const sessions = new Map();
     let credentials = null;
     let initialized = false;
@@ -24,6 +25,21 @@ function createAdminAuth(options) {
     async function initialize() {
         if (initialized) return null;
         await fs.mkdir(path.dirname(credentialsPath), { recursive: true });
+        if (typeof fixedPassword === "string" && fixedPassword.length > 0) {
+            const salt = randomBytes(SALT_BYTES);
+            const passwordHash = await scryptAsync(fixedPassword, salt, HASH_BYTES);
+            const saved = {
+                version: 1,
+                salt: salt.toString("base64url"),
+                passwordHash: passwordHash.toString("base64url")
+            };
+            const temporaryPath = `${credentialsPath}.${process.pid}.tmp`;
+            await fs.writeFile(temporaryPath, JSON.stringify(saved, null, 2), { encoding: "utf8", mode: 0o600 });
+            await fs.rename(temporaryPath, credentialsPath);
+            credentials = { salt, passwordHash };
+            initialized = true;
+            return null;
+        }
         try {
             const saved = JSON.parse(await fs.readFile(credentialsPath, "utf8"));
             const salt = saved && saved.version === 1 ? decodeBase64Url(saved.salt, SALT_BYTES) : null;

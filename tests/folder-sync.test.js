@@ -41,6 +41,19 @@ test("imports every export before pruning all but the newest file", async (conte
     const secondScan = await folderSync.poll();
     assert.equal(secondScan.status.importedCount, 0);
     assert.equal(secondScan.events.length, 2);
+
+    const restartedSync = createFolderSync({
+        folderPath: watchFolder,
+        statePath,
+        intervalMs: 120 * 60 * 1000,
+        keepNewest: 1
+    });
+    const restored = await restartedSync.poll();
+    assert.equal(restored.status.lastError, null);
+    assert.deepEqual(restored.events.map(({ date, source }) => ({ date, source })).sort((a, b) => a.source.localeCompare(b.source)), [
+        { date: "2027-06-04", source: "family-chat" },
+        { date: "2026-12-16", source: "school-chat" }
+    ]);
 });
 
 test("imports updates to the retained export without duplicating existing plans", async (context) => {

@@ -22,6 +22,7 @@ const aiExtractor = createGeminiEventExtractor();
 const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const adminAuth = createAdminAuth({
     credentialsPath: path.join(dataFolder, "admin-auth.json"),
+    password: process.env.ADMIN_PASSWORD,
     sessionTtlMs: SESSION_TTL_MS
 });
 const sync = createFolderSync({
@@ -460,6 +461,8 @@ async function startServer() {
         console.log("Generated one-time Gather admin password. Save it now; it will not be shown again:");
         console.log(generatedPassword);
         console.log(`Credential hash saved at ${path.join(dataFolder, "admin-auth.json")}.`);
+    } else if (process.env.ADMIN_PASSWORD) {
+        console.log("Gather admin authentication is using the configured ADMIN_PASSWORD.");
     }
     await sync.initialize();
     const server = http.createServer((request, response) => {
