@@ -267,11 +267,6 @@ async function refreshFolderSync() {
         if (!Array.isArray(payload.events)) {
             throw new Error("The calendar server returned invalid calendar data.");
         }
-        folderSyncStatus.dataset.state = "ready";
-        folderSyncStatus.textContent = isAdmin
-            ? "Connected to the shared calendar. Upload chats on the separate import page."
-            : "Imported plans are public. Sign in to manage imported plans and imports.";
-
         const serverEvents = payload.events
             .filter((item) =>
                 item && typeof item.id === "string" && typeof item.title === "string" &&
@@ -283,6 +278,15 @@ async function refreshFolderSync() {
                 time: typeof item.time === "string" ? item.time : "",
                 links: Array.isArray(item.links) ? item.links : []
             }));
+        const sharedCount = serverEvents.length;
+        const sharedLabel = `${sharedCount} imported ${sharedCount === 1 ? "plan" : "plans"}`;
+        folderSyncStatus.dataset.state = "ready";
+        folderSyncStatus.textContent = isAdmin
+            ? `Connected to the shared calendar: ${sharedLabel}. Upload chats on the separate import page.`
+            : sharedCount
+                ? `${sharedLabel} ${sharedCount === 1 ? "is" : "are"} public. Sign in to manage imported plans and imports.`
+                : "No imported plans are shared yet. Upload chats and save plans to share them.";
+
         const serverKeys = new Set(serverEvents.map(eventKey));
         const localEvents = events.filter((item) =>
             !item.id.startsWith("folder-") && !serverKeys.has(eventKey(item))
