@@ -1,0 +1,6 @@
+{
+    "port": 8765,
+    "watchFolder": "./chat-exports",
+    "pollIntervalMinutes": 120,
+    "keepNewest": 1
+}

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#2864b8">
+    <meta name="description" content="Organize dates from WhatsApp chat exports in a private calendar.">
+    <title>Gather — chat to calendar</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+    <script src="chat-parser.js" defer></script>
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <a class="brand" href="./" aria-label="Gather home">
+                <span class="brand-mark" aria-hidden="true">g</span>
+                <span>gather<span class="brand-period">.</span></span>
+            </a>
+            <div class="topbar-right">
+                <span class="privacy-pill"><span aria-hidden="true">●</span> Private on this device</span>
+                <button class="button button-outline admin-access" id="admin-access-button" type="button">Admin sign in</button>
+                <button class="button button-outline import-trigger" id="import-trigger" type="button" hidden>
+                    <span aria-hidden="true">＋</span> Import chats
+                </button>
+            </div>
+        </header>
+
+        <main>
+            <section class="welcome">
+                <div>
+                    <p class="eyebrow">YOUR CHATS, ALL IN ONE PLACE</p>
+                    <h1>Plans get lost<br>in the <em>conversation.</em></h1>
+                    <p class="welcome-copy">Bring the dates together. Gather finds plans in your WhatsApp chat exports and gives them a home on your calendar.</p>
+                </div>
+                <div class="welcome-art" aria-hidden="true">
+                    <div class="art-orbit orbit-one"></div>
+                    <div class="art-orbit orbit-two"></div>
+                    <div class="art-card">
+                        <span class="art-date">AUG</span>
+                        <strong>18</strong>
+                        <span class="art-dot"></span>
+                    </div>
+                    <span class="art-sparkle sparkle-one">✳</span>
+                    <span class="art-sparkle sparkle-two">✦</span>
+                </div>
+            </section>
+
+            <section class="import-banner" id="import-banner" aria-label="Import WhatsApp chat exports">
+                <div class="import-icon" aria-hidden="true">↗</div>
+                <div class="import-copy">
+                    <strong>Start with your WhatsApp exports</strong>
+                    <span id="admin-import-hint">Chat imports are restricted to admins. Sign in above to enable manual and scheduled importing.</span>
+                    <span id="import-instructions" hidden>Import exports here, or save them to the watched folder for scheduled import and cleanup.</span>
+                    <span id="folder-sync-status" class="folder-sync-status" data-state="checking" role="status" aria-live="polite">Checking folder sync…</span>
+                </div>
+                <button class="button button-dark" id="import-banner-button" type="button" hidden>Choose chat files <span aria-hidden="true">→</span></button>
+                <input id="chat-files" type="file" accept=".txt,text/plain" multiple hidden>
+            </section>
+
+            <div class="workspace-heading">
+                <div>
+                    <p class="eyebrow">YOUR OVERVIEW</p>
+                    <h2>Calendar <span class="event-total" id="event-total">0 plans</span></h2>
+                </div>
+                <button class="button button-text" id="add-event-button" type="button"><span aria-hidden="true">＋</span> Add a plan</button>
+            </div>
+
+            <section class="calendar-layout" aria-label="Calendar and selected day">
+                <div class="calendar-card">
+                    <div class="calendar-toolbar">
+                        <button class="icon-button" id="previous-month" type="button" aria-label="Previous month">‹</button>
+                        <h3 id="month-label" aria-live="polite"></h3>
+                        <button class="icon-button" id="next-month" type="button" aria-label="Next month">›</button>
+                        <button class="today-button" id="today-button" type="button">Today</button>
+                    </div>
+                    <div class="calendar-grid" id="calendar-grid" role="grid" aria-label="Month calendar"></div>
+                    <div class="calendar-legend"><span class="legend-dot"></span> From your chats <span class="manual-legend-dot"></span> Added by you</div>
+                </div>
+                <aside class="day-panel" aria-labelledby="selected-date-title">
+                    <div class="day-panel-heading">
+                        <div>
+                            <p class="eyebrow">YOUR PLANS</p>
+                            <h3 id="selected-date-title">Selected day</h3>
+                        </div>
+                        <span class="day-count" id="day-count">0</span>
+                    </div>
+                    <div class="day-events" id="day-events" aria-live="polite"></div>
+                    <div class="day-empty" id="day-empty">
+                        <span class="empty-sun" aria-hidden="true">☼</span>
+                        <strong>Nothing on this day</strong>
+                        <span>When a chat mentions a date, its plans will show up here.</span>
+                    </div>
+                </aside>
+            </section>
+            <section class="privacy-note">
+                <span class="lock-icon" aria-hidden="true">⌑</span>
+                <p><strong>Your chats stay yours.</strong> Gather processes exports locally and does not upload raw chat text to its server. A synced watched folder may still share source files through your cloud provider.</p>
+            </section>
+            <p class="notice" id="notice" role="status" aria-live="polite"></p>
+        </main>
+        <footer class="footer"><span>Made for plans that deserve more than a scroll.</span><span>Works offline <i aria-hidden="true">·</i> Data stays on this device</span></footer>
+    </div>
+
+    <dialog class="event-dialog" id="event-dialog">
+        <form id="event-form" method="dialog">
+            <div class="dialog-heading">
+                <div>
+                    <p class="eyebrow">MAKE IT A PLAN</p>
+                    <h2 id="dialog-title">Add a plan</h2>
+                </div>
+                <button class="icon-button close-dialog" type="button" aria-label="Close">×</button>
+            </div>
+            <label for="event-title">What’s happening?</label>
+            <input id="event-title" name="title" type="text" maxlength="120" placeholder="Dinner with the group" required>
+            <label for="event-date">Date</label>
+            <input id="event-date" name="date" type="date" required>
+            <label for="event-source">From which chat? <span>(optional)</span></label>
+            <input id="event-source" name="source" type="text" maxlength="80" placeholder="e.g. Weekend plans">
+            <div class="dialog-actions">
+                <button class="button button-outline" id="cancel-event" type="button">Cancel</button>
+                <button class="button button-dark" type="submit">Save plan <span aria-hidden="true">→</span></button>
+            </div>
+        </form>
+    </dialog>
+    <dialog class="event-dialog" id="admin-dialog" aria-labelledby="admin-dialog-title">
+        <form id="admin-form" method="dialog">
+            <div class="dialog-heading">
+                <div>
+                    <p class="eyebrow">RESTRICTED ACCESS</p>
+                    <h2 id="admin-dialog-title">Admin sign in</h2>
+                </div>
+                <button class="icon-button close-dialog" id="close-admin-dialog" type="button" aria-label="Close">×</button>
+            </div>
+            <label for="admin-password">Admin password</label>
+            <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+            <p class="admin-notice" id="admin-notice" role="status" aria-live="polite"></p>
+            <div class="dialog-actions">
+                <button class="button button-outline" id="cancel-admin" type="button">Cancel</button>
+                <button class="button button-dark" type="submit">Sign in <span aria-hidden="true">→</span></button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>
