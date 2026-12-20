@@ -47,6 +47,7 @@ test("Render API allows the configured UI origin and protects shared plans with 
             PORT: String(port),
             HOST: "127.0.0.1",
             ALLOWED_ORIGINS: origin,
+            GEMINI_API_KEY: "",
             GATHER_DATA_DIR: dataDirectory,
             WATCH_FOLDER: path.join(dataDirectory, "chat-exports")
         },
@@ -103,6 +104,36 @@ test("Render API allows the configured UI origin and protects shared plans with 
     });
     assert.equal(eventsResponse.status, 200);
     assert.deepEqual((await eventsResponse.json()).events, []);
+
+    const analysisRequest = {
+        chats: [{ name: "Family chat", text: "Dinner on June 4" }],
+        images: [],
+        referenceDate: "2026-12-20",
+        timeZone: "Europe/Helsinki"
+    };
+    const consentResponse = await fetch(`${baseUrl}/api/admin/analyze`, {
+        method: "POST",
+        headers: {
+            Origin: origin,
+            Authorization: `Bearer ${session.token}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(analysisRequest)
+    });
+    assert.equal(consentResponse.status, 400);
+    assert.match((await consentResponse.json()).error, /Confirm that selected files/);
+
+    const analysisResponse = await fetch(`${baseUrl}/api/admin/analyze`, {
+        method: "POST",
+        headers: {
+            Origin: origin,
+            Authorization: `Bearer ${session.token}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ ...analysisRequest, consent: true })
+    });
+    assert.equal(analysisResponse.status, 503);
+    assert.match((await analysisResponse.json()).error, /GEMINI_API_KEY/);
 
     const importResponse = await fetch(`${baseUrl}/api/admin/import`, {
         method: "POST",

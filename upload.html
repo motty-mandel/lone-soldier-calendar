@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#2864b8">
-    <meta name="description" content="Import dates from WhatsApp text exports into your Gather calendar.">
-    <title>Upload chats — Gather</title>
+    <meta name="description" content="Use AI to find event dates in WhatsApp chat exports and images.">
+    <title>Analyze chats — Gather</title>
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
@@ -22,14 +22,14 @@
 
         <main class="upload-main">
             <p class="eyebrow">ADD PLANS FROM YOUR CHATS</p>
-            <h1>Upload chat exports.</h1>
-            <p class="welcome-copy">Choose WhatsApp .txt exports and Gather will find dates and plans to add to your calendar.</p>
+            <h1>Find plans with AI.</h1>
+            <p class="welcome-copy">Choose WhatsApp .txt exports, screenshots, or calendar images. Review the suggested dates before adding plans.</p>
 
             <section class="upload-card" aria-labelledby="upload-card-title">
                 <div class="upload-card-heading">
                     <div class="import-icon" aria-hidden="true">↗</div>
                     <div>
-                        <h2 id="upload-card-title">Chat import</h2>
+                        <h2 id="upload-card-title">AI date analysis</h2>
                         <p id="upload-auth-state">Checking your admin access…</p>
                     </div>
                     <button class="button button-outline" id="sign-out-button" type="button" hidden>Sign out</button>
@@ -42,23 +42,35 @@
                 </form>
 
                 <form class="upload-form" id="upload-form" hidden>
-                    <label for="chat-files">WhatsApp text exports (.txt)</label>
-                    <input id="chat-files" name="chats" type="file" accept=".txt,text/plain" multiple required>
-                    <button class="button button-dark" id="upload-button" type="submit">Find plans in chats <span aria-hidden="true">→</span></button>
+                    <label for="chat-files">Chat exports and images</label>
+                    <input id="chat-files" name="files" type="file" accept=".txt,text/plain,image/jpeg,image/png,image/gif,image/webp" multiple required>
+                    <label class="analysis-consent" for="analysis-consent">
+                        <input id="analysis-consent" type="checkbox" required>
+                        <span>I understand the selected file contents will be sent to Google Gemini for analysis.</span>
+                    </label>
+                    <button class="button button-dark" id="analyze-button" type="submit">Analyze selected files <span aria-hidden="true">→</span></button>
                 </form>
+                <section class="analysis-preview" id="analysis-preview" aria-labelledby="analysis-preview-title" hidden>
+                    <h3 id="analysis-preview-title">Review suggested plans</h3>
+                    <p class="analysis-review-note">Check the dates and evidence. You can edit titles and dates before saving.</p>
+                    <div class="analysis-results" id="analysis-results"></div>
+                    <div class="analysis-actions">
+                        <button class="button button-outline" id="discard-analysis" type="button">Discard suggestions</button>
+                        <button class="button button-dark" id="save-plans" type="button">Add selected plans <span aria-hidden="true">→</span></button>
+                    </div>
+                </section>
                 <p class="upload-status" id="upload-status" role="status" aria-live="polite"></p>
             </section>
 
             <aside class="privacy-note">
                 <span class="lock-icon" aria-hidden="true">⌑</span>
-                <p><strong>Your raw chats stay on this device.</strong> The files are read and parsed in your browser. Only extracted plan titles, dates, and chat names are sent to Render and saved to the shared calendar.</p>
+                <p><strong>Review before saving.</strong> When you choose Analyze, selected chat text and images are sent to Google Gemini. Gather does not store the raw files; only plans you approve are saved to the shared calendar. Gemini API usage may incur charges on your Google account.</p>
             </aside>
         </main>
-        <footer class="footer"><span>Gather · chat to calendar</span><span>Chat text stays on this device</span></footer>
+        <footer class="footer"><span>Gather · chat to calendar</span><span>Only approved plans are saved</span></footer>
     </div>
     <script src="api-config.js" defer></script>
     <script src="api-client.js" defer></script>
-    <script src="chat-parser.js" defer></script>
     <script src="upload.js" defer></script>
 </body>
 </html>

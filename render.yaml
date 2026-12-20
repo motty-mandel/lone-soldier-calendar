@@ -19,3 +19,7 @@ services:
         value: /var/data/chat-exports
       - key: ALLOWED_ORIGINS
         value: https://motty-mandel.github.io
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GEMINI_API_KEY
+        sync: false

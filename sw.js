@@ -1,4 +1,4 @@
-const CACHE_NAME = "gather-calendar-v11";
+const CACHE_NAME = "gather-calendar-v13";
 const APP_FILES = [
     "./",
     "./index.html",

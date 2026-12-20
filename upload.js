@@ -4,8 +4,23 @@ const authState = document.querySelector("#upload-auth-state");
 const signOutButton = document.querySelector("#sign-out-button");
 const uploadForm = document.querySelector("#upload-form");
 const fileInput = document.querySelector("#chat-files");
-const uploadButton = document.querySelector("#upload-button");
+const analysisConsent = document.querySelector("#analysis-consent");
+const analyzeButton = document.querySelector("#analyze-button");
+const analysisPreview = document.querySelector("#analysis-preview");
+const analysisResults = document.querySelector("#analysis-results");
+const savePlansButton = document.querySelector("#save-plans");
+const discardAnalysisButton = document.querySelector("#discard-analysis");
 const uploadStatus = document.querySelector("#upload-status");
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_CHAT_BYTES = 750000;
+const imageTypes = new Map([
+    [".jpg", "image/jpeg"],
+    [".jpeg", "image/jpeg"],
+    [".png", "image/png"],
+    [".gif", "image/gif"],
+    [".webp", "image/webp"]
+]);
 let isAdmin = false;
 
 function showStatus(message, state = "") {
@@ -13,12 +28,12 @@ function showStatus(message, state = "") {
     uploadStatus.dataset.state = state;
 }
 
-function setAdminAccess(authenticated) {
+function setAdminAccess(authenticated, clearStoredToken = !authenticated) {
     isAdmin = authenticated;
-    if (!isAdmin) window.GatherApi.clearToken();
+    if (clearStoredToken) window.GatherApi.clearToken();
     authState.textContent = isAdmin
-        ? "Signed in. Select one or more .txt files to import."
-        : "Sign in as an admin to upload chat exports.";
+        ? "Signed in. Select .txt exports, screenshots, or calendar images."
+        : "Sign in as an admin to analyze and import files.";
     adminForm.hidden = isAdmin;
     uploadForm.hidden = !isAdmin;
     signOutButton.hidden = !isAdmin;
@@ -40,6 +55,150 @@ async function checkAdminAccess() {
     }
 }
 
+function sourceLabel(fileName) {
+    return fileName.replace(/\.[^.]+$/, "").trim().slice(0, 80) || "Uploaded file";
+}
+
+function readImageAsBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener("load", () => {
+            const dataUrl = reader.result;
+            if (typeof dataUrl !== "string" || !dataUrl.includes(",")) {
+                reject(new Error(`Could not read ${file.name} as an image.`));
+                return;
+            }
+            resolve(dataUrl.slice(dataUrl.indexOf(",") + 1));
+        });
+        reader.addEventListener("error", () => reject(new Error(`Could not read ${file.name}.`)));
+        reader.readAsDataURL(file);
+    });
+}
+
+async function prepareFiles(files) {
+    if (files.length > 10) throw new Error("Select no more than 10 files at a time.");
+    const chats = [];
+    const images = [];
+    let chatBytes = 0;
+    let imageBytes = 0;
+
+    for (const file of files) {
+        const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+        if (extension === ".txt") {
+            chatBytes += file.size;
+            if (chatBytes > MAX_CHAT_BYTES) {
+                throw new Error("Chat exports must total no more than 750 KB per analysis.");
+            }
+            const text = await file.text();
+            if (!text.trim()) throw new Error(`${file.name} is empty.`);
+            chats.push({ name: sourceLabel(file.name), text });
+            continue;
+        }
+
+        const mediaType = imageTypes.get(extension) || file.type;
+        if (!imageTypes.has(extension) && !Array.from(imageTypes.values()).includes(mediaType)) {
+            throw new Error(`${file.name} is not a supported image. Use JPG, PNG, GIF, or WebP.`);
+        }
+        if (!Array.from(imageTypes.values()).includes(mediaType)) {
+            throw new Error(`${file.name} has an unsupported image format.`);
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+            throw new Error(`${file.name} is larger than 4 MB.`);
+        }
+        imageBytes += file.size;
+        if (imageBytes > MAX_TOTAL_IMAGE_BYTES) {
+            throw new Error("Images must total no more than 8 MB per analysis.");
+        }
+        images.push({
+            name: sourceLabel(file.name),
+            mediaType,
+            data: await readImageAsBase64(file)
+        });
+    }
+
+    return { chats, images };
+}
+
+function createField(labelText, type, value, className) {
+    const label = document.createElement("label");
+    label.textContent = labelText;
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.className = className;
+    if (type === "text") input.maxLength = 120;
+    label.append(input);
+    return label;
+}
+
+function renderPreview(events) {
+    analysisResults.replaceChildren();
+    events.forEach((event, index) => {
+        const row = document.createElement("article");
+        row.className = "analysis-row";
+        const include = document.createElement("input");
+        include.type = "checkbox";
+        include.checked = true;
+        include.setAttribute("aria-label", `Include suggested plan ${index + 1}`);
+
+        const content = document.createElement("div");
+        content.className = "analysis-row-content";
+        const heading = document.createElement("div");
+        heading.className = "analysis-row-heading";
+        const source = document.createElement("span");
+        source.className = "analysis-source";
+        source.textContent = event.source;
+        const confidence = document.createElement("span");
+        confidence.className = "analysis-confidence";
+        confidence.dataset.confidence = event.confidence;
+        confidence.textContent = `${event.confidence} confidence`;
+        heading.append(source, confidence);
+
+        const fields = document.createElement("div");
+        fields.className = "analysis-fields";
+        fields.append(
+            createField("Plan", "text", event.title, "analysis-title"),
+            createField("Date", "date", event.date, "analysis-date")
+        );
+        const evidence = document.createElement("p");
+        evidence.className = "analysis-evidence";
+        evidence.textContent = `Evidence: “${event.evidence}”`;
+        content.append(heading, fields, evidence);
+        row.append(include, content);
+        analysisResults.append(row);
+    });
+    analysisPreview.hidden = events.length === 0;
+}
+
+async function analyzeFiles(files) {
+    const { chats, images } = await prepareFiles(files);
+    if (!chats.length && !images.length) {
+        throw new Error("Select at least one .txt chat export or supported image.");
+    }
+    const now = new Date();
+    const referenceDate = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0")
+    ].join("-");
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const response = await window.GatherApi.fetch("/api/admin/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chats, images, referenceDate, timeZone, consent: analysisConsent.checked })
+    });
+    const payload = await response.json();
+    if (response.status === 401) {
+        setAdminAccess(false);
+        throw new Error("Your admin session expired. Sign in again to analyze files.");
+    }
+    if (!response.ok) throw new Error(payload.error || "Could not analyze these files.");
+    if (!Array.isArray(payload.events)) {
+        throw new Error("The server returned invalid analysis results.");
+    }
+    return payload.events;
+}
+
 adminForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     showStatus("");
@@ -55,7 +214,7 @@ adminForm.addEventListener("submit", async (event) => {
         window.GatherApi.setToken(payload.token);
         adminPassword.value = "";
         setAdminAccess(true);
-        showStatus("Signed in. Your chat files will be parsed in this browser.", "success");
+        showStatus("Signed in. AI analysis will send selected files to Google Gemini.", "success");
     } catch (error) {
         console.error("Could not sign in to chat uploads.", error);
         showStatus(error.message || "Could not sign in. Check the calendar server connection.", "error");
@@ -67,6 +226,7 @@ signOutButton.addEventListener("click", async () => {
         const response = await window.GatherApi.fetch("/api/admin/logout", { method: "POST" });
         if (!response.ok) throw new Error("Could not sign out.");
         setAdminAccess(false);
+        analysisPreview.hidden = true;
         showStatus("Signed out.", "success");
     } catch (error) {
         console.error("Could not sign out of chat uploads.", error);
@@ -77,30 +237,52 @@ signOutButton.addEventListener("click", async () => {
 uploadForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const files = Array.from(fileInput.files || []);
-    if (!files.length) {
-        showStatus("Choose at least one .txt chat export.", "error");
+    if (!files.length || !analysisConsent.checked) {
+        showStatus("Choose files and confirm that they may be sent to Google Gemini for analysis.", "error");
         return;
     }
-    uploadButton.disabled = true;
-    showStatus(`Reading ${files.length} ${files.length === 1 ? "chat" : "chats"} in this browser…`);
 
+    analyzeButton.disabled = true;
+    analysisPreview.hidden = true;
+    showStatus("Sending selected files to Google Gemini for date analysis…");
     try {
-        const events = [];
-        for (const file of files) {
-            if (!file.name.toLowerCase().endsWith(".txt")) {
-                throw new Error(`${file.name} is not a .txt export.`);
-            }
-            const text = await file.text();
-            events.push(...window.GatherChatParser.parseChatText(text, file.name.replace(/\.txt$/i, "")));
-        }
+        const events = await analyzeFiles(files);
         if (!events.length) {
-            showStatus("No event dates found. Try an export with messages like “Dinner on 18 August” or “Let’s meet tomorrow”.", "error");
+            showStatus("No clear event dates were found. Try a clearer screenshot or a chat export with explicit dates.", "error");
             return;
         }
-        if (events.length > 5000) {
-            throw new Error("These exports contain more than 5,000 possible plans. Select fewer files and try again.");
-        }
+        renderPreview(events);
+        showStatus(`Found ${events.length} possible ${events.length === 1 ? "plan" : "plans"}. Review the dates and evidence before saving.`, "success");
+    } catch (error) {
+        console.error("Could not analyze selected files.", error);
+        showStatus(error.message || "Could not analyze those files.", "error");
+    } finally {
+        fileInput.value = "";
+        analysisConsent.checked = false;
+        analyzeButton.disabled = false;
+    }
+});
 
+savePlansButton.addEventListener("click", async () => {
+    const events = Array.from(analysisResults.querySelectorAll(".analysis-row"))
+        .filter((row) => row.querySelector('input[type="checkbox"]').checked)
+        .map((row) => ({
+            title: row.querySelector(".analysis-title").value.trim(),
+            date: row.querySelector(".analysis-date").value,
+            source: row.querySelector(".analysis-source").textContent
+        }));
+    if (!events.length) {
+        showStatus("Select at least one suggested plan to add.", "error");
+        return;
+    }
+    if (events.some((item) => !item.title || !item.date || !item.source)) {
+        showStatus("Each selected plan needs a title and date.", "error");
+        return;
+    }
+
+    savePlansButton.disabled = true;
+    showStatus("Saving selected plans to your shared calendar…");
+    try {
         const response = await window.GatherApi.fetch("/api/admin/import", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -109,22 +291,30 @@ uploadForm.addEventListener("submit", async (event) => {
         const payload = await response.json();
         if (response.status === 401) {
             setAdminAccess(false);
-            throw new Error("Your admin session expired. Sign in again to import chats.");
+            throw new Error("Your admin session expired. Sign in again to save plans.");
         }
         if (!response.ok) throw new Error(payload.error || "Could not save plans to the calendar.");
-        if (!Array.isArray(payload.events) || typeof payload.importedCount !== "number") {
+        if (typeof payload.importedCount !== "number") {
             throw new Error("The server returned invalid import results.");
         }
+        const duplicateCount = events.length - payload.importedCount;
         showStatus(payload.importedCount
-            ? `Added ${payload.importedCount} ${payload.importedCount === 1 ? "plan" : "plans"} to the shared calendar${events.length > payload.importedCount ? `; ${events.length - payload.importedCount} duplicates skipped` : ""}.`
+            ? `Added ${payload.importedCount} ${payload.importedCount === 1 ? "plan" : "plans"}${duplicateCount ? `; ${duplicateCount} duplicate${duplicateCount === 1 ? "" : "s"} skipped` : ""}.`
             : "Those plans are already in the calendar.", "success");
-        fileInput.value = "";
+        analysisPreview.hidden = true;
+        analysisResults.replaceChildren();
     } catch (error) {
-        console.error("Could not import chat exports.", error);
-        showStatus(error.message || "Could not import those chat files.", "error");
+        console.error("Could not save AI-suggested plans.", error);
+        showStatus(error.message || "Could not save plans to the calendar.", "error");
     } finally {
-        uploadButton.disabled = false;
+        savePlansButton.disabled = false;
     }
+});
+
+discardAnalysisButton.addEventListener("click", () => {
+    analysisPreview.hidden = true;
+    analysisResults.replaceChildren();
+    showStatus("Suggestions discarded.");
 });
 
 void checkAdminAccess();
