@@ -45,7 +45,7 @@ test("Render API allows the configured UI origin and protects shared plans with 
         env: {
             ...process.env,
             PORT: String(port),
-            HOST: "127.0.0.1",
+            HOST: "",
             ALLOWED_ORIGINS: origin,
             GEMINI_API_KEY: "",
             GATHER_DATA_DIR: dataDirectory,
@@ -65,6 +65,7 @@ test("Render API allows the configured UI origin and protects shared plans with 
     });
 
     await waitForServer(child, `${baseUrl}/api/health`, () => output);
+    assert.match(output, new RegExp(`Gather is listening on 0\\.0\\.0\\.0:${port}`));
     const passwordMatch = output.match(/not be shown again:\r?\n([A-Za-z0-9_-]+)/);
     assert.ok(passwordMatch, "server should print its initial admin password");
 
