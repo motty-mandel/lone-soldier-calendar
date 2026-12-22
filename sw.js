@@ -1,4 +1,4 @@
-const CACHE_NAME = "gather-calendar-v15";
+const CACHE_NAME = "gather-calendar-v16";
 const APP_FILES = [
     "./",
     "./index.html",
@@ -9,7 +9,10 @@ const APP_FILES = [
     "./api-client.js",
     "./upload.js",
     "./manifest.json",
-    "./icon.svg"
+    "./icon.svg",
+    "./icon-180.png",
+    "./icon-192.png",
+    "./icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {

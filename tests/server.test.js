@@ -74,6 +74,16 @@ test("Render API exposes shared events publicly and protects event changes with 
     const healthResponse = await fetch(`${baseUrl}/api/health`, { headers: { Origin: origin } });
     assert.equal(healthResponse.headers.get("access-control-allow-origin"), origin);
 
+    for (const [filename, expectedSize] of [["icon-180.png", 180], ["icon-192.png", 192], ["icon-512.png", 512]]) {
+        const iconResponse = await fetch(`${baseUrl}/${filename}`, { headers: { Origin: origin } });
+        assert.equal(iconResponse.status, 200);
+        assert.match(iconResponse.headers.get("content-type"), /^image\/png/);
+        const icon = Buffer.from(await iconResponse.arrayBuffer());
+        assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+        assert.equal(icon.readUInt32BE(16), expectedSize);
+        assert.equal(icon.readUInt32BE(20), expectedSize);
+    }
+
     const preflightResponse = await fetch(`${baseUrl}/api/admin/login`, {
         method: "OPTIONS",
         headers: {

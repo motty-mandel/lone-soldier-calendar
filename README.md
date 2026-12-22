@@ -18,6 +18,10 @@ Imported plans are saved in `folder-sync.json` under the mounted persistent disk
 
 Open **Upload chats**, sign in, select `.txt` exports and/or JPG, PNG, GIF, or WebP images, then explicitly consent and choose **Analyze**. The server sends those selected contents to Google’s Gemini API for extraction. Gather does not store raw files; it shows suggested titles, dates, hosts, times, links, confidence, and evidence for review before saving selected plans. Gemini API usage may be billed to your Google account. Anyone with the calendar link can view imported plans; admin sign-in is required to import or edit them. Manually added plans remain on the device where they were created. The admin token is kept in browser local storage and expires when the server session ends.
 
+## Install on iPhone
+
+Open the deployed site in Safari, tap **Share**, then **Add to Home Screen**. Gather provides an iPhone home-screen icon and standalone display metadata. Shared plans, sign-in, and uploads still need an internet connection.
+
 ## Local development
 
 1. Install Node.js 18 or newer.
