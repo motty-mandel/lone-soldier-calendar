@@ -456,14 +456,8 @@ async function startServer() {
         throw new Error("Check port, pollIntervalMinutes, and keepNewest in server-config.json.");
     }
 
-    const generatedPassword = await adminAuth.initialize();
-    if (generatedPassword) {
-        console.log("Generated one-time Gather admin password. Save it now; it will not be shown again:");
-        console.log(generatedPassword);
-        console.log(`Credential hash saved at ${path.join(dataFolder, "admin-auth.json")}.`);
-    } else if (process.env.ADMIN_PASSWORD) {
-        console.log("Gather admin authentication is using the configured ADMIN_PASSWORD.");
-    }
+    await adminAuth.initialize();
+    console.log("Gather admin authentication is using the configured ADMIN_PASSWORD.");
     await sync.initialize();
     const server = http.createServer((request, response) => {
         void handleRequest(request, response);

@@ -87,6 +87,7 @@ h1 em { color: #5c83c7; font-weight: 400; }
 .upload-auth-form input, .upload-form input { min-height: 44px; padding: 9px 11px; border: 1px solid #dce5f1; border-radius: 7px; background: #ffffff; color: var(--ink); font-size: 17px; }
 .upload-auth-form button, .upload-form button { align-self: flex-start; margin-top: 4px; }
 .upload-form input[type="file"] { height: auto; }
+.upload-form .file-selection-status { margin: -4px 0 2px; color: #718099; font-size: 12px; }
 .upload-form .analysis-consent { display: flex; align-items: flex-start; gap: 9px; color: #718099; font-size: 11px; font-weight: 400; line-height: 1.5; }
 .upload-form .analysis-consent input { width: 18px; height: 18px; min-height: 18px; flex: 0 0 auto; margin: 0; padding: 0; accent-color: var(--blue); }
 .analysis-preview { margin-top: 25px; padding-top: 21px; border-top: 1px solid var(--line); }

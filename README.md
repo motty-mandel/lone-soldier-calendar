@@ -10,7 +10,7 @@ Gather is a calendar that finds plans in WhatsApp text exports and images. The c
 4. The API allows the GitHub Pages origin `https://motty-mandel.github.io` by default. To allow an additional frontend origin, add it to `ALLOWED_ORIGINS` in Render (scheme and hostname only, no path).
 5. The frontend is configured for `https://lone-soldier-calendar1.onrender.com` in [`api-config.js`](./api-config.js). If Render assigns a different service URL, update this value and push the change so GitHub Pages redeploys.
 6. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/app/apikey) and add it as the Render environment variable `GEMINI_API_KEY`. The blueprint marks it as a secret input; never commit the key to GitHub. `GEMINI_MODEL` defaults to `gemini-3.8-flash`.
-7. Set the Render `ADMIN_PASSWORD` secret to the password you want to keep using. The server stores only its salted hash on the persistent disk. If `ADMIN_PASSWORD` is unset, it generates a one-time password and prints it in the service logs. Admin sessions expire after eight hours or when the service restarts.
+7. Set the Render `ADMIN_PASSWORD` secret to the fixed password you want to keep using. The server stores only its salted hash on the persistent disk and never prints the password. Startup fails if `ADMIN_PASSWORD` is unset. Admin sessions expire after eight hours or when the service restarts.
 
 Imported plans are saved in `folder-sync.json` under the mounted persistent disk and do not expire automatically. Scheduled cleanup only removes older source `.txt` exports from the watched folder; it does not remove saved plans. Plans remain until an admin explicitly deletes them.
 
@@ -21,7 +21,7 @@ Open **Upload chats**, sign in, select `.txt` exports and/or JPG, PNG, GIF, or W
 ## Local development
 
 1. Install Node.js 18 or newer.
-2. Set `GEMINI_API_KEY` and `ADMIN_PASSWORD` in the environment, run `npm start`, and open <http://127.0.0.1:8765>. Localhost automatically uses the local API. If `ADMIN_PASSWORD` is unset, the terminal prints a generated admin password on first startup.
+2. Set `GEMINI_API_KEY` and `ADMIN_PASSWORD` in the environment, run `npm start`, and open <http://127.0.0.1:8765>. Localhost automatically uses the local API. `ADMIN_PASSWORD` is required; the server will not start without it.
 3. Imported plan data is saved under `%USERPROFILE%\.gather-calendar`; source files are processed in memory and are not saved by Gather.
 
 Run tests with:

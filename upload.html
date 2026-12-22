@@ -42,8 +42,11 @@
                 </form>
 
                 <form class="upload-form" id="upload-form" hidden>
-                    <label for="chat-files">Chat exports and images</label>
-                    <input id="chat-files" name="files" type="file" accept=".txt,text/plain,image/jpeg,image/png,image/gif,image/webp" multiple required>
+                    <label for="chat-files">Chat text exports (.txt)</label>
+                    <input id="chat-files" name="chat-files" type="file" accept=".txt,text/plain" multiple>
+                    <label for="image-files">Screenshots and calendar images (JPG, PNG, GIF, WebP)</label>
+                    <input id="image-files" name="image-files" type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
+                    <p class="file-selection-status" id="file-selection-status" aria-live="polite">No files selected yet.</p>
                     <label class="analysis-consent" for="analysis-consent">
                         <input id="analysis-consent" type="checkbox" required>
                         <span>I understand the selected file contents will be sent to Google Gemini for analysis.</span>

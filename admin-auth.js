@@ -8,12 +8,6 @@ const SALT_BYTES = 16;
 const HASH_BYTES = 64;
 const scryptAsync = promisify(scrypt);
 
-function decodeBase64Url(value, expectedLength) {
-    if (typeof value !== "string") return null;
-    const decoded = Buffer.from(value, "base64url");
-    return decoded.length === expectedLength ? decoded : null;
-}
-
 function createAdminAuth(options) {
     const credentialsPath = path.resolve(options.credentialsPath);
     const sessionTtlMs = options.sessionTtlMs || SESSION_TTL_MS;
@@ -24,47 +18,21 @@ function createAdminAuth(options) {
 
     async function initialize() {
         if (initialized) return null;
+        if (typeof fixedPassword !== "string" || fixedPassword.length === 0) {
+            throw new Error("ADMIN_PASSWORD must be configured before the server can start.");
+        }
         await fs.mkdir(path.dirname(credentialsPath), { recursive: true });
-        if (typeof fixedPassword === "string" && fixedPassword.length > 0) {
-            const salt = randomBytes(SALT_BYTES);
-            const passwordHash = await scryptAsync(fixedPassword, salt, HASH_BYTES);
-            const saved = {
-                version: 1,
-                salt: salt.toString("base64url"),
-                passwordHash: passwordHash.toString("base64url")
-            };
-            const temporaryPath = `${credentialsPath}.${process.pid}.tmp`;
-            await fs.writeFile(temporaryPath, JSON.stringify(saved, null, 2), { encoding: "utf8", mode: 0o600 });
-            await fs.rename(temporaryPath, credentialsPath);
-            credentials = { salt, passwordHash };
-            initialized = true;
-            return null;
-        }
-        try {
-            const saved = JSON.parse(await fs.readFile(credentialsPath, "utf8"));
-            const salt = saved && saved.version === 1 ? decodeBase64Url(saved.salt, SALT_BYTES) : null;
-            const passwordHash = saved && saved.version === 1 ? decodeBase64Url(saved.passwordHash, HASH_BYTES) : null;
-            if (!salt || !passwordHash) {
-                throw new Error("Saved admin credentials have an unsupported format.");
-            }
-            credentials = { salt, passwordHash };
-        } catch (error) {
-            if (error.code !== "ENOENT") throw error;
-            const password = randomBytes(24).toString("base64url");
-            const salt = randomBytes(SALT_BYTES);
-            const passwordHash = await scryptAsync(password, salt, HASH_BYTES);
-            const saved = {
-                version: 1,
-                salt: salt.toString("base64url"),
-                passwordHash: passwordHash.toString("base64url")
-            };
-            const temporaryPath = `${credentialsPath}.${process.pid}.tmp`;
-            await fs.writeFile(temporaryPath, JSON.stringify(saved, null, 2), { encoding: "utf8", mode: 0o600 });
-            await fs.rename(temporaryPath, credentialsPath);
-            credentials = { salt, passwordHash };
-            initialized = true;
-            return password;
-        }
+        const salt = randomBytes(SALT_BYTES);
+        const passwordHash = await scryptAsync(fixedPassword, salt, HASH_BYTES);
+        const saved = {
+            version: 1,
+            salt: salt.toString("base64url"),
+            passwordHash: passwordHash.toString("base64url")
+        };
+        const temporaryPath = `${credentialsPath}.${process.pid}.tmp`;
+        await fs.writeFile(temporaryPath, JSON.stringify(saved, null, 2), { encoding: "utf8", mode: 0o600 });
+        await fs.rename(temporaryPath, credentialsPath);
+        credentials = { salt, passwordHash };
         initialized = true;
         return null;
     }

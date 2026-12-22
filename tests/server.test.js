@@ -39,6 +39,7 @@ test("Render API exposes shared events publicly and protects event changes with 
     const port = await findAvailablePort();
     const origin = "https://motty-mandel.github.io";
     const baseUrl = `http://127.0.0.1:${port}`;
+    const password = "test-fixed-admin-password";
     let output = "";
     const child = spawn(process.execPath, ["server.js"], {
         cwd: appDirectory,
@@ -48,6 +49,7 @@ test("Render API exposes shared events publicly and protects event changes with 
             HOST: "",
             ALLOWED_ORIGINS: "",
             GEMINI_API_KEY: "",
+            ADMIN_PASSWORD: password,
             GATHER_DATA_DIR: dataDirectory,
             WATCH_FOLDER: path.join(dataDirectory, "chat-exports")
         },
@@ -66,8 +68,8 @@ test("Render API exposes shared events publicly and protects event changes with 
 
     await waitForServer(child, `${baseUrl}/api/health`, () => output);
     assert.match(output, new RegExp(`Gather is listening on 0\\.0\\.0\\.0:${port}`));
-    const passwordMatch = output.match(/not be shown again:\r?\n([A-Za-z0-9_-]+)/);
-    assert.ok(passwordMatch, "server should print its initial admin password");
+    assert.match(output, /using the configured ADMIN_PASSWORD/);
+    assert.equal(output.includes(password), false, "server should not print its configured password");
 
     const healthResponse = await fetch(`${baseUrl}/api/health`, { headers: { Origin: origin } });
     assert.equal(healthResponse.headers.get("access-control-allow-origin"), origin);
@@ -102,7 +104,7 @@ test("Render API exposes shared events publicly and protects event changes with 
     const loginResponse = await fetch(`${baseUrl}/api/admin/login`, {
         method: "POST",
         headers: { Origin: origin, "Content-Type": "application/json" },
-        body: JSON.stringify({ password: passwordMatch[1] })
+        body: JSON.stringify({ password })
     });
     assert.equal(loginResponse.status, 200);
     const session = await loginResponse.json();

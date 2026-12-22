@@ -5,15 +5,14 @@ const path = require("node:path");
 const test = require("node:test");
 const { createAdminAuth } = require("../admin-auth");
 
-test("generates a one-time password, stores only its hash, and validates admin sessions", async (context) => {
+test("uses a configured password, stores only its hash, and validates admin sessions", async (context) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "gather-admin-auth-"));
     context.after(() => fs.rm(root, { recursive: true, force: true }));
     const credentialsPath = path.join(root, "admin-auth.json");
-    const auth = createAdminAuth({ credentialsPath, sessionTtlMs: 500 });
+    const password = "fixed-test-password";
+    const auth = createAdminAuth({ credentialsPath, password, sessionTtlMs: 500 });
 
-    const password = await auth.initialize();
-    assert.equal(typeof password, "string");
-    assert.equal(password.length, 32);
+    assert.equal(await auth.initialize(), null);
     assert.equal(await auth.initialize(), null);
 
     const credentials = await fs.readFile(credentialsPath, "utf8");
@@ -36,9 +35,11 @@ test("requires reauthentication when an admin session expires", async (context) 
     context.after(() => fs.rm(root, { recursive: true, force: true }));
     const auth = createAdminAuth({
         credentialsPath: path.join(root, "admin-auth.json"),
+        password: "fixed-test-password",
         sessionTtlMs: 30
     });
-    const password = await auth.initialize();
+    await auth.initialize();
+    const password = "fixed-test-password";
     const session = await auth.login(password);
     await new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -62,4 +63,12 @@ test("uses a configured password across restarts without storing it in credentia
     const restartedAuth = createAdminAuth({ credentialsPath, password });
     await restartedAuth.initialize();
     assert.ok(await restartedAuth.login(password));
+});
+
+test("refuses to start without a configured password", async (context) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "gather-admin-missing-password-"));
+    context.after(() => fs.rm(root, { recursive: true, force: true }));
+    const auth = createAdminAuth({ credentialsPath: path.join(root, "admin-auth.json") });
+
+    await assert.rejects(auth.initialize(), /ADMIN_PASSWORD must be configured/);
 });

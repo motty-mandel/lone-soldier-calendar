@@ -3,7 +3,9 @@ const adminPassword = document.querySelector("#admin-password");
 const authState = document.querySelector("#upload-auth-state");
 const signOutButton = document.querySelector("#sign-out-button");
 const uploadForm = document.querySelector("#upload-form");
-const fileInput = document.querySelector("#chat-files");
+const chatFileInput = document.querySelector("#chat-files");
+const imageFileInput = document.querySelector("#image-files");
+const fileSelectionStatus = document.querySelector("#file-selection-status");
 const analysisConsent = document.querySelector("#analysis-consent");
 const analyzeButton = document.querySelector("#analyze-button");
 const analysisPreview = document.querySelector("#analysis-preview");
@@ -26,6 +28,21 @@ let isAdmin = false;
 function showStatus(message, state = "") {
     uploadStatus.textContent = message;
     uploadStatus.dataset.state = state;
+}
+
+function updateFileSelectionStatus() {
+    const textCount = chatFileInput.files.length;
+    const imageCount = imageFileInput.files.length;
+    const total = textCount + imageCount;
+    if (!total) {
+        fileSelectionStatus.textContent = "No files selected yet.";
+        return;
+    }
+
+    const details = [];
+    if (textCount) details.push(`${textCount} text ${textCount === 1 ? "file" : "files"}`);
+    if (imageCount) details.push(`${imageCount} ${imageCount === 1 ? "image" : "images"}`);
+    fileSelectionStatus.textContent = `${total} selected: ${details.join(" and ")}.`;
 }
 
 function setAdminAccess(authenticated, clearStoredToken = !authenticated) {
@@ -250,9 +267,9 @@ signOutButton.addEventListener("click", async () => {
 
 uploadForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const files = Array.from(fileInput.files || []);
+    const files = [...Array.from(chatFileInput.files || []), ...Array.from(imageFileInput.files || [])];
     if (!files.length || !analysisConsent.checked) {
-        showStatus("Choose files and confirm that they may be sent to Google Gemini for analysis.", "error");
+        showStatus("Choose text exports or images and confirm that they may be sent to Google Gemini for analysis.", "error");
         return;
     }
 
@@ -271,11 +288,16 @@ uploadForm.addEventListener("submit", async (event) => {
         console.error("Could not analyze selected files.", error);
         showStatus(error.message || "Could not analyze those files.", "error");
     } finally {
-        fileInput.value = "";
+        chatFileInput.value = "";
+        imageFileInput.value = "";
+        updateFileSelectionStatus();
         analysisConsent.checked = false;
         analyzeButton.disabled = false;
     }
 });
+
+chatFileInput.addEventListener("change", updateFileSelectionStatus);
+imageFileInput.addEventListener("change", updateFileSelectionStatus);
 
 savePlansButton.addEventListener("click", async () => {
     const events = Array.from(analysisResults.querySelectorAll(".analysis-row"))
